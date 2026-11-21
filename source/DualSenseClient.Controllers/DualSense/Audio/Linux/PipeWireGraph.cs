@@ -53,6 +53,24 @@ internal sealed class PipeWireGraph
     }
 
     /// <summary>
+    /// Finds a node's <c>node.name</c> by its id.
+    /// </summary>
+    /// <param name="nodeId">The PipeWire node id to look for.</param>
+    /// <returns>The node name, or <c>null</c> when no node has that id.</returns>
+    public string? FindNodeName(int nodeId)
+    {
+        foreach (PipeWireNode node in Nodes)
+        {
+            if (node.Id == nodeId)
+            {
+                return node.Name;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Finds an audio sink node by its <c>node.name</c>.
     /// </summary>
     /// <param name="sinkName">The sink name to look for.</param>

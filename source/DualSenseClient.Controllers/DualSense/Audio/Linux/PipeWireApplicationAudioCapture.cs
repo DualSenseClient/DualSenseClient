@@ -44,6 +44,34 @@ internal sealed class PipeWireApplicationAudioCapture : IForwardedAudioCapture, 
     private readonly DualSenseAudioForwarder _forwarder;
 
     /// <summary>
+    /// Whether the platform supports PipeWire capture. Injected so tests can drive the start
+    /// logic on any platform; production passes <see cref="OperatingSystem.IsLinux"/>.
+    /// </summary>
+    private readonly Func<bool> _isSupported;
+
+    /// <summary>
+    /// Reads the current PipeWire graph. Injected so tests can supply a canned graph.
+    /// </summary>
+    private readonly Func<PipeWireGraph?> _readGraph;
+
+    /// <summary>
+    /// Reads the current process table. Injected so tests can supply a canned table.
+    /// </summary>
+    private readonly Func<IReadOnlyDictionary<int, LinuxProcessInfo>> _readProcesses;
+
+    /// <summary>
+    /// Creates the capture process feeding the forwarder. Injected so tests can substitute a
+    /// stub instead of spawning <c>pw-record</c>.
+    /// </summary>
+    private readonly Func<DualSenseAudioForwarder, IPipeWireCaptureProcess> _createCapture;
+
+    /// <summary>
+    /// Links an application stream node into the capture node. Injected so tests can verify
+    /// the link set without calling <c>pw-link</c>.
+    /// </summary>
+    private readonly Func<int, string, int, string, bool> _linkNodes;
+
+    /// <summary>
     /// Serializes start/stop and guards the capture, poll thread, and linked node set.
     /// </summary>
     private readonly Lock _sync = new Lock();
@@ -54,7 +82,7 @@ internal sealed class PipeWireApplicationAudioCapture : IForwardedAudioCapture, 
     /// </summary>
     private readonly HashSet<int> _linkedNodeIds = new HashSet<int>();
 
-    private PipeWireCaptureProcess? _capture;
+    private IPipeWireCaptureProcess? _capture;
     private Thread? _pollThread;
     private ManualResetEventSlim? _pollStop;
     private volatile bool _running;
@@ -65,9 +93,39 @@ internal sealed class PipeWireApplicationAudioCapture : IForwardedAudioCapture, 
     /// <param name="selector">The stored executable path or application name.</param>
     /// <param name="forwarder">The forwarder receiving the captured audio.</param>
     public PipeWireApplicationAudioCapture(string selector, DualSenseAudioForwarder forwarder)
+        : this(selector, forwarder, OperatingSystem.IsLinux, PipeWireAudioTopology.TryGetGraph, LinuxProcessTable.Read,
+            static forwarder => new PipeWireCaptureProcess(forwarder), PipeWireAudioTopology.TryLinkNodes)
+    {
+    }
+
+    /// <summary>
+    /// Creates a capture with injectable graph, process-table, capture-process, and link
+    /// primitives, so tests can drive the start and link logic without a PipeWire daemon,
+    /// a process table, or a <c>pw-record</c> child.
+    /// </summary>
+    /// <param name="selector">The stored executable path or application name.</param>
+    /// <param name="forwarder">The forwarder receiving the captured audio.</param>
+    /// <param name="isSupported">Whether the platform supports PipeWire capture.</param>
+    /// <param name="readGraph">Reads the current PipeWire graph.</param>
+    /// <param name="readProcesses">Reads the current process table.</param>
+    /// <param name="createCapture">Creates the capture process feeding the forwarder.</param>
+    /// <param name="linkNodes">Links an application stream node into the capture node.</param>
+    internal PipeWireApplicationAudioCapture(
+        string selector,
+        DualSenseAudioForwarder forwarder,
+        Func<bool> isSupported,
+        Func<PipeWireGraph?> readGraph,
+        Func<IReadOnlyDictionary<int, LinuxProcessInfo>> readProcesses,
+        Func<DualSenseAudioForwarder, IPipeWireCaptureProcess> createCapture,
+        Func<int, string, int, string, bool> linkNodes)
     {
         _selector = selector;
         _forwarder = forwarder;
+        _isSupported = isSupported;
+        _readGraph = readGraph;
+        _readProcesses = readProcesses;
+        _createCapture = createCapture;
+        _linkNodes = linkNodes;
     }
 
     /// <inheritdoc/>
@@ -77,7 +135,37 @@ internal sealed class PipeWireApplicationAudioCapture : IForwardedAudioCapture, 
         {
             lock (_sync)
             {
-                return _running && _capture?.IsActive == true;
+                return _running && _capture?.IsActive == true && _linkedNodeIds.Count > 0;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The active capture node's PipeWire name, or empty when stopped. Used by the opt-in
+    /// integration tests to verify the application-stream link.
+    /// </summary>
+    internal string CaptureNodeName
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _capture?.NodeName ?? string.Empty;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The running <c>pw-record</c> process id, or zero when stopped. Used by the opt-in
+    /// integration tests to simulate a child exit.
+    /// </summary>
+    internal int ChildProcessId
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _capture?.ChildProcessId ?? 0;
             }
         }
     }
@@ -85,10 +173,27 @@ internal sealed class PipeWireApplicationAudioCapture : IForwardedAudioCapture, 
     /// <inheritdoc/>
     public bool Start()
     {
-        if (!OperatingSystem.IsLinux())
+        if (!_isSupported())
         {
             _log.Debug("PipeWire application audio capture is only available on Linux; capture not started");
             return false;
+        }
+
+        bool restart;
+        lock (_sync)
+        {
+            restart = _capture is not null && (!_running || !_capture.IsActive);
+            if (_capture is not null && !restart)
+            {
+                return true;
+            }
+        }
+
+        if (restart)
+        {
+            // The child died (for example after a PipeWire restart): tear down the poll
+            // thread and stale capture, then open a fresh one.
+            Stop();
         }
 
         lock (_sync)
@@ -99,7 +204,7 @@ internal sealed class PipeWireApplicationAudioCapture : IForwardedAudioCapture, 
             }
 
             long setupStarted = Stopwatch.GetTimestamp();
-            PipeWireGraph? graph = PipeWireAudioTopology.TryGetGraph();
+            PipeWireGraph? graph = _readGraph();
             if (graph is null)
             {
                 _log.Warning($"Could not read the PipeWire graph while starting capture for '{_selector}'");
@@ -107,7 +212,7 @@ internal sealed class PipeWireApplicationAudioCapture : IForwardedAudioCapture, 
             }
 
             long graphRead = Stopwatch.GetTimestamp();
-            IReadOnlyDictionary<int, LinuxProcessInfo> processes = LinuxProcessTable.Read();
+            IReadOnlyDictionary<int, LinuxProcessInfo> processes = _readProcesses();
             long tableRead = Stopwatch.GetTimestamp();
             IReadOnlySet<int> processIds = LinuxAudioApplications.GetMatchingProcessIds(_selector, processes);
             long matchDone = Stopwatch.GetTimestamp();
@@ -119,7 +224,16 @@ internal sealed class PipeWireApplicationAudioCapture : IForwardedAudioCapture, 
                 return false;
             }
 
-            PipeWireCaptureProcess capture = new PipeWireCaptureProcess(_forwarder);
+            if (nodes.Count == 0)
+            {
+                // The program is running but renders no audio yet: report failure without
+                // spawning a capture, so the caller keeps its working audio source. A later
+                // start picks the program up once it exposes output streams.
+                _log.Info($"The application '{Path.GetFileName(_selector)}' is running but has no output streams; capture not started");
+                return false;
+            }
+
+            IPipeWireCaptureProcess capture = _createCapture(_forwarder);
             if (!capture.Start())
             {
                 capture.Dispose();
@@ -130,7 +244,8 @@ internal sealed class PipeWireApplicationAudioCapture : IForwardedAudioCapture, 
             _linkedNodeIds.Clear();
             foreach (int nodeId in nodes)
             {
-                if (PipeWireAudioTopology.TryLinkNodes(nodeId, capture.NodeId))
+                string? sourceName = graph.FindNodeName(nodeId);
+                if (_linkNodes(nodeId, sourceName ?? string.Empty, capture.NodeId, capture.NodeName))
                 {
                     _linkedNodeIds.Add(nodeId);
                 }
@@ -139,7 +254,12 @@ internal sealed class PipeWireApplicationAudioCapture : IForwardedAudioCapture, 
             long linksDone = Stopwatch.GetTimestamp();
             if (nodes.Count > 0 && _linkedNodeIds.Count == 0)
             {
-                _log.Warning($"Could not link any output stream for '{_selector}'; retrying while the capture runs");
+                // Nothing was linked (for example the streams vanished between the graph read
+                // and the link): tear the fresh capture down instead of publishing silence, so
+                // the caller keeps its working audio source. A later start retries the link.
+                _log.Warning($"Could not link any output stream for '{_selector}'; capture not started");
+                capture.Dispose();
+                return false;
             }
 
             _capture = capture;
@@ -171,7 +291,7 @@ internal sealed class PipeWireApplicationAudioCapture : IForwardedAudioCapture, 
     /// <inheritdoc/>
     public void Stop()
     {
-        PipeWireCaptureProcess? capture;
+        IPipeWireCaptureProcess? capture;
         Thread? pollThread;
         ManualResetEventSlim? pollStop;
         lock (_sync)
@@ -210,7 +330,7 @@ internal sealed class PipeWireApplicationAudioCapture : IForwardedAudioCapture, 
     /// Rescans the graph until stopped, linking streams that appeared since the last pass and
     /// forgetting streams whose nodes disappeared.
     /// </summary>
-    private void PollLoop(PipeWireCaptureProcess capture, ManualResetEventSlim stop)
+    private void PollLoop(IPipeWireCaptureProcess capture, ManualResetEventSlim stop)
     {
         try
         {
@@ -221,14 +341,14 @@ internal sealed class PipeWireApplicationAudioCapture : IForwardedAudioCapture, 
                     break;
                 }
 
-                PipeWireGraph? graph = PipeWireAudioTopology.TryGetGraph();
+                PipeWireGraph? graph = _readGraph();
                 if (graph is null)
                 {
                     continue;
                 }
 
                 long pollStarted = Stopwatch.GetTimestamp();
-                IReadOnlyDictionary<int, LinuxProcessInfo> processes = LinuxProcessTable.Read();
+                IReadOnlyDictionary<int, LinuxProcessInfo> processes = _readProcesses();
                 long tableDone = Stopwatch.GetTimestamp();
                 IReadOnlyList<int> nodes = LinuxAudioApplications.GetMatchingStreamNodeIds(_selector, graph, processes);
                 long matchDone = Stopwatch.GetTimestamp();
@@ -265,7 +385,11 @@ internal sealed class PipeWireApplicationAudioCapture : IForwardedAudioCapture, 
                         break;
                     }
 
-                    if (!PipeWireAudioTopology.TryLinkNodes(nodeId, capture.NodeId))
+                    if (!_linkNodes(
+                            nodeId,
+                            graph.FindNodeName(nodeId) ?? string.Empty,
+                            capture.NodeId,
+                            capture.NodeName))
                     {
                         continue;
                     }

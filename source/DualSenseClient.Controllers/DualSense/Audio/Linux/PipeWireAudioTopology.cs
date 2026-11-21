@@ -142,6 +142,16 @@ internal static class PipeWireAudioTopology
     private static readonly DualSenseClientLogger _log = DualSenseClientLogger.For("PipeWireAudioTopology");
 
     /// <summary>
+    /// How many link listings <see cref="TryLinkNodes"/> reads before giving up.
+    /// </summary>
+    private const int LinkVerificationAttempts = 3;
+
+    /// <summary>
+    /// How long <see cref="TryLinkNodes"/> waits between link listings, in milliseconds.
+    /// </summary>
+    private const int LinkVerificationDelayMs = 100;
+
+    /// <summary>
     /// Whether the PipeWire command-line tools needed for capture are installed.
     /// </summary>
     public static bool IsAvailable
@@ -218,12 +228,144 @@ internal static class PipeWireAudioTopology
         => TryGetGraph()?.FindNodeId(nodeName);
 
     /// <summary>
-    /// Links every compatible output port of a source node to a capture node. Linking a sink
-    /// node captures its monitor; linking an application stream node captures that stream.
+    /// Whether a <c>pw-link -l -I</c> listing contains a link from the requested source node
+    /// into the capture node: a source line naming an <paramref name="outputNodeName"/> port
+    /// followed by a <c>|-></c> line naming an <paramref name="inputNodeName"/> port. A link
+    /// from any other source does not count, so a second stream whose link failed is never
+    /// reported as linked.
+    /// </summary>
+    /// <param name="listing">The captured listing.</param>
+    /// <param name="outputNodeName">The source node's <c>node.name</c>.</param>
+    /// <param name="inputNodeName">The capture node's <c>node.name</c>.</param>
+    internal static bool ContainsLink(string listing, string outputNodeName, string inputNodeName)
+    {
+        if (string.IsNullOrEmpty(listing)
+            || string.IsNullOrEmpty(outputNodeName)
+            || string.IsNullOrEmpty(inputNodeName))
+        {
+            return false;
+        }
+
+        string outputMarker = outputNodeName + ":";
+        string inputMarker = inputNodeName + ":";
+        bool inRequestedSource = false;
+        foreach (string line in listing.Split('\n'))
+        {
+            if (line.Contains("|->", StringComparison.Ordinal))
+            {
+                if (!inRequestedSource)
+                {
+                    continue;
+                }
+
+                foreach (string token in line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if (token.StartsWith(inputMarker, StringComparison.Ordinal))
+                    {
+                        return true;
+                    }
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(line))
+            {
+                // A source port line starts a new block; only a block opened by the
+                // requested source can verify the link. Blank lines never close a block.
+                inRequestedSource = false;
+                foreach (string token in line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if (token.StartsWith(outputMarker, StringComparison.Ordinal))
+                    {
+                        inRequestedSource = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Polls a link listing until the requested source-to-capture link appears or the
+    /// attempts run out. Link creation is asynchronous, so the first listing can miss a
+    /// link that a later one reports.
+    /// </summary>
+    /// <param name="readListing">Returns the current listing, or <c>null</c> when it cannot be read.</param>
+    /// <param name="outputNodeName">The source node's <c>node.name</c>.</param>
+    /// <param name="inputNodeName">The capture node's <c>node.name</c>.</param>
+    /// <param name="attempts">How many listings to read.</param>
+    /// <param name="delayMs">How long to wait between listings, in milliseconds.</param>
+    internal static bool WaitForLink(
+        Func<string?> readListing,
+        string outputNodeName,
+        string inputNodeName,
+        int attempts,
+        int delayMs)
+    {
+        for (int attempt = 0; attempt < attempts; attempt++)
+        {
+            if (attempt > 0 && delayMs > 0)
+            {
+                Thread.Sleep(delayMs);
+            }
+
+            string? listing = readListing();
+            if (!string.IsNullOrEmpty(listing)
+                && ContainsLink(listing, outputNodeName, inputNodeName))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Links every compatible output port of a source node to a capture node and verifies
+    /// that a link from that source exists. Linking a sink node captures its monitor;
+    /// linking an application stream node captures that stream. The listing is re-read a
+    /// few times because link creation is asynchronous and the first listing can miss a
+    /// link that was actually created.
     /// </summary>
     /// <param name="outputNodeId">The source node id.</param>
+    /// <param name="outputNodeName">The source node's <c>node.name</c>, used to verify the link.</param>
     /// <param name="inputNodeId">The capture node id.</param>
-    public static bool TryLinkNodes(int outputNodeId, int inputNodeId)
+    /// <param name="inputNodeName">The capture node's <c>node.name</c>, used to verify the link.</param>
+    public static bool TryLinkNodes(int outputNodeId, string outputNodeName, int inputNodeId, string inputNodeName)
+    {
+        return TryLinkNodes(
+            outputNodeId,
+            outputNodeName,
+            inputNodeId,
+            inputNodeName,
+            () =>
+            {
+                bool listed = PipeWireTool.TryRun("pw-link", ["-l", "-I"], 1500, out string listing, out _);
+                return listed ? listing : null;
+            },
+            LinkVerificationDelayMs);
+    }
+
+    /// <summary>
+    /// Links every compatible output port of a source node to a capture node and verifies
+    /// that a link from that source exists, reading listings through the injected reader.
+    /// A <c>null</c> listing counts as an unreadable listing, never as a missing link.
+    /// The link itself is still created with the real <c>pw-link</c> tool; only the
+    /// verification listings are injected, so tests can drive the retry without tools.
+    /// </summary>
+    /// <param name="outputNodeId">The source node id.</param>
+    /// <param name="outputNodeName">The source node's <c>node.name</c>, used to verify the link.</param>
+    /// <param name="inputNodeId">The capture node id.</param>
+    /// <param name="inputNodeName">The capture node's <c>node.name</c>, used to verify the link.</param>
+    /// <param name="listLinks">Returns the current listing, or <c>null</c> when it cannot be read.</param>
+    /// <param name="delayMs">How long to wait between listings, in milliseconds.</param>
+    internal static bool TryLinkNodes(
+        int outputNodeId,
+        string outputNodeName,
+        int inputNodeId,
+        string inputNodeName,
+        Func<string?> listLinks,
+        int delayMs)
     {
         string[] arguments =
         [
@@ -231,11 +373,38 @@ internal static class PipeWireAudioTopology
             inputNodeId.ToString(CultureInfo.InvariantCulture)
         ];
         bool linked = PipeWireTool.TryRun("pw-link", arguments, 1500, out _, out string error);
-        if (!linked)
+        int successfulListings = 0;
+        bool verified = WaitForLink(
+            () =>
+            {
+                string? listing = listLinks();
+                if (listing is null)
+                {
+                    return null;
+                }
+
+                successfulListings++;
+                return listing;
+            },
+            outputNodeName,
+            inputNodeName,
+            LinkVerificationAttempts,
+            delayMs);
+        if (verified)
         {
-            _log.Debug($"pw-link {outputNodeId} -> {inputNodeId} failed: {error.Trim()}");
+            return true;
         }
 
-        return linked;
+        if (successfulListings == 0 && linked)
+        {
+            _log.Debug(
+                $"pw-link {outputNodeId} -> {inputNodeId} reported success but its links could not be listed");
+            return true;
+        }
+
+        _log.Debug(
+            $"pw-link {outputNodeId} -> {inputNodeId} created no link from '{outputNodeName}' to '{inputNodeName}': {error.Trim()}");
+
+        return false;
     }
 }

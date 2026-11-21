@@ -264,6 +264,46 @@ public sealed class EmulationServiceUsbIpTests
         return entry!;
     }
 
+    /// <summary>
+    /// Switches the entry to the given application source and settles every refresh the save
+    /// queued, so the assertions observe the settled state rather than a mid-flight
+    /// suspend/cutover window.
+    /// </summary>
+    private void SwitchAudioSourceToApplication(PhysicalDualSense device, string audioApp)
+    {
+        EmulationSettings settings = _controllerInfo.GetEmulationSettings(null, device.Info.Path);
+        settings.Forward.AudioSource = EmulationAudioSource.Application;
+        settings.Forward.AudioApp = audioApp;
+        _controllerInfo.SaveEmulationSettings(null, device.Info.Path, settings);
+        _service.Refresh();
+
+        WaitUntil(() => ReadField<int>(_service, "_refreshRunning") == 0
+                        && ReadField<int>(_service, "_refreshPending") == 0,
+            "the background refresh to settle the failed activation");
+    }
+
+    /// <summary>
+    /// Asserts a failed direct-source activation left the virtual controller's capture feeding
+    /// the controller and claimed nothing for the direct source.
+    /// </summary>
+    private static void AssertFallbackDrivesAudio(object entry, IDisposable? fallback, DualSenseAudioForwarder? forwarder)
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(ReadField<bool>(entry, "DirectAudioActive"), Is.False,
+                "a failed application capture must not claim the direct source");
+            Assert.That(ReadField<IForwardedAudioCapture?>(entry, "DirectCapture"), Is.Null,
+                "a failed application capture is dropped, not published");
+            Assert.That(ReadField<IDisposable?>(entry, "Capture"), Is.SameAs(fallback),
+                "the virtual controller's capture keeps feeding the controller");
+            Assert.That((fallback as IVirtualAudioCapture)?.IsSuspended, Is.False,
+                "the fallback capture is unsuspended after the failed cutover");
+            Assert.That(ReadField<DualSenseAudioForwarder?>(entry, "Forwarder"), Is.SameAs(forwarder),
+                "the forwarder is kept for the fallback capture");
+            Assert.That(forwarder?.IsDisposed, Is.False);
+        });
+    }
+
     /// <summary>Reads one instance field of the private entry, forwarder or capture.</summary>
     private static T ReadField<T>(object target, string fieldName)
     {
@@ -966,6 +1006,69 @@ public sealed class EmulationServiceUsbIpTests
             Assert.That(rebuiltForwarder?.IsDisposed, Is.False);
             Assert.That(ReadField<bool>(entry, "AudioCallbacksWired"), Is.True);
         });
+    }
+
+    [Test]
+    public void Refresh_ApplicationSourceWithNoStreams_KeepsTheFallbackCaptureAndStaysInactive()
+    {
+        PhysicalDualSense device = CreateDevice("audio-app-no-streams", ConnectionType.Bluetooth);
+        SetStoredSettings(device, EmulationMode.DualSense);
+        _enumerator.VirtualDevices.Add(CreateVirtualDeviceInfo(VirtualDevicePath, 0x054C, 0x0CE6));
+        _tracker.TrackController(device);
+
+        _service.Start();
+        WaitForRunning(device);
+
+        object entry = GetEntry(device);
+        IDisposable? fallback = ReadField<IDisposable?>(entry, "Capture");
+        DualSenseAudioForwarder? forwarder = ReadField<DualSenseAudioForwarder?>(entry, "Forwarder");
+        Assert.Multiple(() =>
+        {
+            Assert.That(fallback, Is.TypeOf<EmulationDualSenseAudioCapture>(), "the test needs a live fallback capture");
+            Assert.That(forwarder, Is.Not.Null);
+        });
+
+        // The application is not running (or renders no audio): its direct capture cannot start.
+        SwitchAudioSourceToApplication(device, "/nonexistent/app-without-streams");
+        AssertFallbackDrivesAudio(entry, fallback, forwarder);
+
+        // A later audio sync retries the same activation instead of sticking with silence:
+        // it still fails while the application has no streams, and the fallback is untouched.
+        _service.Refresh();
+        AssertFallbackDrivesAudio(entry, fallback, forwarder);
+    }
+
+    [Test]
+    public void Refresh_RunningApplicationWithoutStreams_KeepsTheFallbackCaptureAndStaysInactive()
+    {
+        Assume.That(OperatingSystem.IsLinux(), "the running-but-silent application path exercises the Linux PipeWire capture");
+        string? executablePath = Environment.ProcessPath;
+        Assume.That(executablePath, Is.Not.Null.And.Not.Empty, "the test host has an executable path");
+
+        // The test host itself is running but renders no audio, so it has no linkable output
+        // streams: selecting it must not suspend the working fallback capture.
+        PhysicalDualSense device = CreateDevice("audio-app-silent", ConnectionType.Bluetooth);
+        SetStoredSettings(device, EmulationMode.DualSense);
+        _enumerator.VirtualDevices.Add(CreateVirtualDeviceInfo(VirtualDevicePath, 0x054C, 0x0CE6));
+        _tracker.TrackController(device);
+
+        _service.Start();
+        WaitForRunning(device);
+
+        object entry = GetEntry(device);
+        IDisposable? fallback = ReadField<IDisposable?>(entry, "Capture");
+        DualSenseAudioForwarder? forwarder = ReadField<DualSenseAudioForwarder?>(entry, "Forwarder");
+        Assert.Multiple(() =>
+        {
+            Assert.That(fallback, Is.TypeOf<EmulationDualSenseAudioCapture>(), "the test needs a live fallback capture");
+            Assert.That(forwarder, Is.Not.Null);
+        });
+
+        SwitchAudioSourceToApplication(device, executablePath!);
+        AssertFallbackDrivesAudio(entry, fallback, forwarder);
+
+        _service.Refresh();
+        AssertFallbackDrivesAudio(entry, fallback, forwarder);
     }
 
     [Test]
