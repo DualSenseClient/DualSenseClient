@@ -30,10 +30,16 @@ on:
     paths:
       - "source/**"
       - "tests/**"
+      - "extras/LinuxHelper/**"
+      - "scripts/**"
+      - ".github/workflows/**"
   pull_request:
     paths:
       - "source/**"
       - "tests/**"
+      - "extras/LinuxHelper/**"
+      - "scripts/**"
+      - ".github/workflows/**"
 
 # Only one run at a time per branch/PR: a new run cancels the previous one.
 concurrency:
