@@ -8,6 +8,7 @@ using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using DualSenseClient.GUI.Services;
 using DualSenseClient.GUI.Views;
+using DualSenseClient.HidHide;
 using DualSenseClient.Logging;
 using DualSenseClient.Settings;
 using LogLevel = DualSenseClient.Logging.LogLevel;
@@ -86,6 +87,22 @@ public partial class App : Application
                 catch (Exception ex)
                 {
                     _log.Error("Failed to release touchpad mouse state on exit", ex);
+                }
+
+                // The Linux hiding service owns a helper socket that should be closed before shutdown.
+                if (OperatingSystem.IsLinux())
+                {
+                    try
+                    {
+                        if (Services.GetRequiredService<IControllerHidingService>() is LinuxControllerHidingService hidingService)
+                        {
+                            hidingService.Dispose();
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _log.Error("Failed to dispose Linux controller hiding service on exit", ex);
+                    }
                 }
 
                 // Saving is a separate best-effort step: a failing coordinator must not
