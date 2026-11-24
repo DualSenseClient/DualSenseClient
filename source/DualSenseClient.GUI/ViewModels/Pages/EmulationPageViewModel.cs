@@ -64,9 +64,10 @@ public partial class EmulationPageViewModel : ObservableObject
     private readonly IEmulationService _emulation;
 
     /// <summary>
-    /// The shared audio engine backing the selected controller's audio player.
+    /// The shared audio engine backing the selected controller's audio player, or
+    /// <c>null</c> in tests, where the live audio monitor item is not constructed.
     /// </summary>
-    private readonly AudioEngine _audioEngine;
+    private readonly AudioEngine? _audioEngine;
 
     /// <summary>
     /// Tracks the previous device item so its event subscriptions are released on replacement.
@@ -400,12 +401,20 @@ public partial class EmulationPageViewModel : ObservableObject
         }
         set
         {
-            if (!HasDevice || !EmulationService.IsSupported)
+            if (!HasDevice)
             {
                 return;
             }
 
             EmulationMode requested = (EmulationMode)Math.Clamp(value, 0, (int)EmulationMode.DualSense);
+            if (!IsModeSelectable(requested, true, IsCreating, EmulationService.IsAvailable))
+            {
+                // The picker somehow selected an unavailable mode; snap it back.
+                OnPropertyChanged(nameof(EmulationModeIndex));
+                OnPropertyChanged(nameof(EmulationModeListIndex));
+                return;
+            }
+
             EmulationMode mode = NormalizeMode(requested);
             EmulationSettings settings = GetEmulationSettings();
             if (settings.Mode == mode)
@@ -672,7 +681,7 @@ public partial class EmulationPageViewModel : ObservableObject
         }
         set
         {
-            if (!HasDevice || !EmulationService.IsSupported)
+            if (!HasDevice)
             {
                 OnPropertyChanged();
                 return;
@@ -680,12 +689,24 @@ public partial class EmulationPageViewModel : ObservableObject
 
             if (value)
             {
+                if (!EmulationService.IsAvailable || IsCreating)
+                {
+                    OnPropertyChanged();
+                    return;
+                }
+
                 EmulationMode restore = _lastEnabledMode == EmulationMode.Off ? EmulationMode.Xbox360 : _lastEnabledMode;
                 restore = NormalizeMode(restore);
                 EmulationModeIndex = (int)(restore == EmulationMode.Off ? EmulationMode.Xbox360 : restore);
             }
             else
             {
+                if (IsCreating)
+                {
+                    OnPropertyChanged();
+                    return;
+                }
+
                 _lastEnabledMode = (EmulationMode)EmulationModeIndex;
                 EmulationModeIndex = (int)EmulationMode.Off;
             }
@@ -805,8 +826,79 @@ public partial class EmulationPageViewModel : ObservableObject
     {
         get
         {
-            return EmulationService.IsSupported
+            return EmulationService.IsAvailable
                    && (CurrentDualSenseDevice is not { } device || !_emulation.GetStatus(device).IsCreating);
+        }
+    }
+
+    /// <summary>
+    /// Whether the selected controller's virtual controller is currently being (re)created.
+    /// </summary>
+    private bool IsCreating
+    {
+        get
+        {
+            return CurrentDualSenseDevice is { } device && _emulation.GetStatus(device).IsCreating;
+        }
+    }
+
+    /// <summary>
+    /// Whether the given emulation mode may be selected right now. Turning emulation off
+    /// is always allowed for an idle selected controller, so a stored non-Off mode can be
+    /// cleared even when the Linux helper is unavailable; enabling any other mode needs
+    /// an available emulation backend.
+    /// </summary>
+    /// <param name="mode">The mode to check.</param>
+    /// <param name="hasDevice">Whether a controller is selected.</param>
+    /// <param name="isCreating">Whether its virtual controller is being (re)created.</param>
+    /// <param name="isAvailable">Whether the emulation backend is currently available.</param>
+    /// <returns><c>true</c> when the mode may be selected.</returns>
+    internal static bool IsModeSelectable(EmulationMode mode, bool hasDevice, bool isCreating, bool isAvailable)
+    {
+        if (!hasDevice || isCreating)
+        {
+            return false;
+        }
+
+        return mode == EmulationMode.Off || isAvailable;
+    }
+
+    /// <summary>
+    /// Whether emulation may be turned off for the selected controller. Unlike
+    /// <see cref="CanChangeEmulation"/>, this stays true while the emulation backend is
+    /// unavailable (e.g. Linux without the privileged helper) so the user is never stuck
+    /// with a stored non-Off mode.
+    /// </summary>
+    public bool CanDisableEmulation
+    {
+        get
+        {
+            return IsModeSelectable(EmulationMode.Off, HasDevice, IsCreating, EmulationService.IsAvailable);
+        }
+    }
+
+    /// <summary>
+    /// Whether the emulation toggle may be used for the selected controller: enabling
+    /// needs a currently available backend, while turning off stays possible while the
+    /// backend is unavailable so a stored non-Off mode can always be cleared.
+    /// </summary>
+    public bool CanToggleEmulation
+    {
+        get
+        {
+            return CanChangeEmulation || CanDisableEmulation;
+        }
+    }
+
+    /// <summary>
+    /// Whether the Linux helper note should be shown: the platform supports emulation but
+    /// the helper socket or the <c>dualsenseclient</c> group is unavailable.
+    /// </summary>
+    public bool ShowLinuxHelperRequired
+    {
+        get
+        {
+            return OperatingSystem.IsLinux() && !EmulationService.IsAvailable;
         }
     }
 
@@ -1803,6 +1895,40 @@ public partial class EmulationPageViewModel : ObservableObject
     }
 
     /// <summary>
+    /// Creates the page ViewModel with explicit dependencies for tests. Skins are supplied
+    /// directly because the illustration service reads them from the Avalonia resource
+    /// index, which is unavailable outside the running application. A <c>null</c> audio
+    /// engine builds the live monitor without its audio player.
+    /// </summary>
+    /// <param name="mainViewModel">The shell ViewModel owning the controller selection.</param>
+    /// <param name="controllerService">Service storing the per-controller emulation settings.</param>
+    /// <param name="emulation">Service creating the virtual controllers.</param>
+    /// <param name="audioEngine">The shared audio engine, or <c>null</c> in tests.</param>
+    /// <param name="skins">The illustration skins to offer.</param>
+    internal EmulationPageViewModel(MainViewModel mainViewModel, ControllerInfoService controllerService, IEmulationService emulation,
+        AudioEngine? audioEngine, IReadOnlyList<string> skins)
+    {
+        _mainViewModel = mainViewModel;
+        _controllerService = controllerService;
+        _illustrationService = new ControllerIllustrationService();
+        _emulation = emulation;
+        _audioEngine = audioEngine;
+        foreach (string skin in skins)
+        {
+            Skins.Add(skin);
+        }
+
+        _touchpadMouseSaveTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(400)
+        };
+        _touchpadMouseSaveTimer.Tick += (_, _) => FlushPendingTouchpadMouseSave();
+        _emulation.StateChanged += OnEmulationStateChanged;
+        _mainViewModel.PropertyChanged += OnMainViewModelPropertyChanged;
+        UpdateDevice();
+    }
+
+    /// <summary>
     /// Tracks the shell's controller selection.
     /// </summary>
     private void OnMainViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -1822,6 +1948,9 @@ public partial class EmulationPageViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(EmulationStatusText));
         OnPropertyChanged(nameof(CanChangeEmulation));
+        OnPropertyChanged(nameof(CanDisableEmulation));
+        OnPropertyChanged(nameof(CanToggleEmulation));
+        OnPropertyChanged(nameof(ShowLinuxHelperRequired));
         OnPropertyChanged(nameof(EmulationModeIndex));
         OnPropertyChanged(nameof(EmulationModeListIndex));
         OnPropertyChanged(nameof(IsEmulationEnabled));
@@ -1848,7 +1977,19 @@ public partial class EmulationPageViewModel : ObservableObject
         _previousItem = CurrentDevice;
         NormalizeUnsupportedMode();
         RefreshEmulationModes();
-        MonitorState = selected is not null ? new InputMonitorItem(selected, _audioEngine) : null;
+        if (selected is null)
+        {
+            MonitorState = null;
+        }
+        else if (_audioEngine is null)
+        {
+            MonitorState = new InputMonitorItem(selected);
+        }
+        else
+        {
+            MonitorState = new InputMonitorItem(selected, _audioEngine);
+        }
+
         _previousMonitorState = MonitorState;
 
         string storedSkin = selected is null ? string.Empty : _controllerService.GetSkin(CurrentKey) ?? string.Empty;
@@ -1893,6 +2034,9 @@ public partial class EmulationPageViewModel : ObservableObject
 
         OnPropertyChanged(nameof(EmulationStatusText));
         OnPropertyChanged(nameof(CanChangeEmulation));
+        OnPropertyChanged(nameof(CanDisableEmulation));
+        OnPropertyChanged(nameof(CanToggleEmulation));
+        OnPropertyChanged(nameof(ShowLinuxHelperRequired));
         OnPropertyChanged(nameof(IsTouchpadMouseVisible));
         OnPropertyChanged(nameof(IsTouchpadMouseEnabled));
         OnPropertyChanged(nameof(IsTouchpadMouseOptionsEnabled));

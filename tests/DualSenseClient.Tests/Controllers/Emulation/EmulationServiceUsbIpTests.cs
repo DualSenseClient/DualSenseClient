@@ -101,6 +101,7 @@ public sealed class EmulationServiceUsbIpTests
         _emulationLogger = new RecordingLogger();
         _servers = new List<EmulationServer>();
         _virtualFactory = new RecordingVirtualControllerFactory();
+        EmulationService.IsAvailableTestOverride = true;
 
         // The service fixture injects a null audio engine: no SoundFlow device is ever created.
         // The Emulation controller-endpoint path still creates its forwarder and capture, but
@@ -119,6 +120,7 @@ public sealed class EmulationServiceUsbIpTests
     [TearDown]
     public void TearDown()
     {
+        EmulationService.IsAvailableTestOverride = null;
         _service?.Dispose();
         foreach (PhysicalDualSense device in _devices)
         {
@@ -402,6 +404,30 @@ public sealed class EmulationServiceUsbIpTests
             Assert.That(_enumerator.ExcludedPaths, Does.Contain(VirtualDevicePath),
                 "the discovered path is excluded from enumeration");
         }
+    }
+
+    [Test]
+    public void Start_HelperUnavailable_DoesNotCreateAndMarksUnavailable()
+    {
+        EmulationService.IsAvailableTestOverride = false;
+        PhysicalDualSense device = CreateDevice("helper-unavailable", ConnectionType.Bluetooth);
+        SetStoredSettings(device, EmulationMode.DualSense);
+        _tracker.TrackController(device);
+
+        _service.Start();
+
+        EmulationStatus status = _service.GetStatus(device);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_virtualFactory.Creations, Is.Empty,
+                "no virtual controller is created while the helper is unavailable");
+            Assert.That(_attachStrategy.AttachCallCount, Is.EqualTo(0),
+                "the attach strategy is never invoked while the helper is unavailable");
+            Assert.That(status.Running, Is.False);
+            Assert.That(status.Mode, Is.EqualTo(EmulationMode.Off));
+            Assert.That(status.Detail, Is.Not.Null.And.Not.Empty,
+                "the entry surfaces why emulation stays off");
+        });
     }
 
     [Test]

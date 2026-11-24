@@ -522,6 +522,7 @@
     <sys:String x:Key="EmulationPage.Emulation.ForwardSoftwareVolumeScale">Software Volume Scale</sys:String>
     <sys:String x:Key="EmulationPage.Emulation.ForwardSoftwareVolumeScale.Description">Software gain applied to all audio sent to this controller, including forwarded audio, the audio player, and special-action sounds. 1x leaves the audio unchanged; values above 1x are soft-limited to prevent clipping.</sys:String>
     <sys:String x:Key="EmulationPage.Emulation.Mode">Emulation Mode</sys:String>
+    <sys:String x:Key="EmulationPage.Emulation.LinuxHelperRequired">Virtual controller support on Linux requires the Linux helper. Install it from the release assets and start DualSense Client from the installed launcher.</sys:String>
     <sys:String x:Key="EmulationPage.Emulation.Mode.Description">Creates a virtual controller that mirrors this controller's input to the host. Feedback (rumble, lightbar, triggers) is forwarded back. These settings are stored per controller.</sys:String>
     <sys:String x:Key="EmulationPage.Emulation.Mode.DualSense">DualSense</sys:String>
     <sys:String x:Key="EmulationPage.Emulation.Mode.DualShock4">DualShock 4</sys:String>

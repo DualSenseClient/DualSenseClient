@@ -38,7 +38,7 @@
                                    IsVisible="{Binding HasDevice}">
                 <ui:FASettingsExpander.Footer>
                     <ToggleSwitch IsChecked="{Binding IsEmulationEnabled}"
-                                  IsEnabled="{Binding CanChangeEmulation}" />
+                                  IsEnabled="{Binding CanToggleEmulation}" />
                 </ui:FASettingsExpander.Footer>
 
                 <ui:FASettingsExpanderItem Content="{DynamicResource EmulationPage.Emulation.Mode}"
@@ -68,6 +68,12 @@
                                   SelectedIndex="{Binding DualShock4VariantIndex}"
                                   MinWidth="200" />
                     </ui:FASettingsExpanderItem.Footer>
+                </ui:FASettingsExpanderItem>
+                <ui:FASettingsExpanderItem IsVisible="{Binding ShowLinuxHelperRequired}">
+                    <TextBlock Text="{DynamicResource EmulationPage.Emulation.LinuxHelperRequired}"
+                               FontSize="12"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                               TextWrapping="Wrap" />
                 </ui:FASettingsExpanderItem>
                 <ui:FASettingsExpanderItem>
                     <TextBlock Text="{Binding EmulationStatusText}"

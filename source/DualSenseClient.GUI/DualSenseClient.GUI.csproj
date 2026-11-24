@@ -45,4 +45,8 @@
           <DependentUpon>NotificationPopupWindow.axaml</DependentUpon>
         </Compile>
     </ItemGroup>
+
+    <ItemGroup>
+      <InternalsVisibleTo Include="DualSenseClient.Tests"/>
+    </ItemGroup>
 </Project>

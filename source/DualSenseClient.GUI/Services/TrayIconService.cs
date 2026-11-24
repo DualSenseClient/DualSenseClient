@@ -16,6 +16,7 @@ using DualSenseClient.Controllers.Emulation;
 using DualSenseClient.Controllers.Profiles;
 using DualSenseClient.GUI.Models.Items;
 using DualSenseClient.GUI.ViewModels;
+using DualSenseClient.GUI.ViewModels.Pages;
 using DualSenseClient.GUI.Views;
 using DualSenseClient.Hid;
 using DualSenseClient.Settings;
@@ -310,7 +311,7 @@ public sealed class TrayIconService
         NativeMenu menu = new NativeMenu();
         EmulationSettings settings = GetEmulationSettings(item);
         EmulationMode current = settings.Mode;
-        bool supported = EmulationService.IsSupported;
+        bool isCreating = item.Device is DualSenseDevice emulationDevice && _emulation.GetStatus(emulationDevice).IsCreating;
 
         foreach (EmulationMode mode in Enum.GetValues<EmulationMode>())
         {
@@ -318,7 +319,7 @@ public sealed class TrayIconService
             {
                 ToggleType = MenuItemToggleType.Radio,
                 IsChecked = mode == current,
-                IsEnabled = supported
+                IsEnabled = EmulationPageViewModel.IsModeSelectable(mode, true, isCreating, EmulationService.IsAvailable)
             };
             modeItem.Click += (_, _) => ApplyEmulationMode(item, mode);
             menu.Items.Add(modeItem);
@@ -340,7 +341,12 @@ public sealed class TrayIconService
     /// </summary>
     private void ApplyEmulationMode(ControllerItem item, EmulationMode mode)
     {
-        if (!EmulationService.IsSupported || item.Device is not DualSenseDevice device)
+        if (item.Device is not DualSenseDevice device)
+        {
+            return;
+        }
+
+        if (mode != EmulationMode.Off && !EmulationService.IsAvailable)
         {
             return;
         }

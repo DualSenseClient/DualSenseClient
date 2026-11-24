@@ -111,9 +111,9 @@ public sealed class EmulationService : IEmulationService
     private static readonly DualSenseClientLogger _log = DualSenseClientLogger.For("EmulationService");
 
     /// <summary>
-    /// Whether virtual controller emulation is implemented on this platform. This is the
-    /// service's creation gate and stays true on Linux even when the helper is not installed,
-    /// so tests can drive the service with injected attach strategies.
+    /// Whether virtual controller emulation is implemented on this platform. This stays
+    /// true on Linux even when the helper is not installed; the service creation gates
+    /// use <see cref="IsAvailable"/> instead so tests and the UI observe the same rule.
     /// </summary>
     public static bool IsSupported
     {
@@ -124,6 +124,13 @@ public sealed class EmulationService : IEmulationService
     }
 
     /// <summary>
+    /// Test-only override for <see cref="IsAvailable"/>. When set, it replaces the
+    /// platform helper check so tests can simulate a missing Linux helper on any machine.
+    /// Always reset to <c>null</c> after the test that set it.
+    /// </summary>
+    internal static bool? IsAvailableTestOverride { get; set; }
+
+    /// <summary>
     /// Whether the UI should offer virtual controller emulation. On Windows this matches
     /// <see cref="IsSupported"/>; on Linux the helper socket and the <c>dualsenseclient</c>
     /// group must also be available.
@@ -132,8 +139,8 @@ public sealed class EmulationService : IEmulationService
     {
         get
         {
-            return OperatingSystem.IsWindows()
-                   || (OperatingSystem.IsLinux() && LinuxHelperAccess.IsAvailable);
+            return IsAvailableTestOverride ?? (OperatingSystem.IsWindows()
+                                               || (OperatingSystem.IsLinux() && LinuxHelperAccess.IsAvailable));
         }
     }
 
@@ -606,9 +613,9 @@ public sealed class EmulationService : IEmulationService
     /// </summary>
     private bool StartCreationLocked(VirtualControllerSlot entry)
     {
-        if (!IsSupported)
+        if (!IsAvailable)
         {
-            entry.MarkUnavailable("Emulation is not available on this platform");
+            entry.MarkUnavailable(GetUnavailableReason());
             return false;
         }
 
@@ -624,6 +631,18 @@ public sealed class EmulationService : IEmulationService
     }
 
     /// <summary>
+    /// Explains why no virtual controller is created while <see cref="IsAvailable"/> is
+    /// false: the Linux helper state versus a platform without emulation support.
+    /// </summary>
+    /// <returns>The unavailable reason surfaced on the entry status.</returns>
+    private static string GetUnavailableReason()
+    {
+        return OperatingSystem.IsLinux()
+            ? "Emulation is not available: the Linux helper is not installed or not accessible"
+            : "Emulation is not available on this platform";
+    }
+
+    /// <summary>
     /// Runs the device creation + path discovery on a background thread so the tracker
     /// callback does not block on enumeration polling. The whole cycle is serialized
     /// through <see cref="_creationGate"/> (see there for why). A fresh persona is registered
@@ -635,9 +654,9 @@ public sealed class EmulationService : IEmulationService
     private async Task CreateVirtualControllerAsync(VirtualControllerSlot entry, bool settleAfterRemoval)
     {
         int generation = entry.Generation;
-        if (!IsSupported)
+        if (!IsAvailable)
         {
-            entry.MarkUnavailable("Emulation is not available on this platform");
+            entry.MarkUnavailable(GetUnavailableReason());
             return;
         }
 
