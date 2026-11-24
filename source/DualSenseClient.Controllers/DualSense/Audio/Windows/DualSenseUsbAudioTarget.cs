@@ -1,3 +1,4 @@
+using DualSenseClient.Controllers.DualSense.Audio;
 using DualSenseClient.Logging;
 using SoundFlow.Abstracts;
 using SoundFlow.Abstracts.Devices;

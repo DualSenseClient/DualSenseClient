@@ -171,15 +171,30 @@ public class LinuxAudioApplicationsTests
     }
 
     [Test]
-    public void GetMatchingStreamNodeIds_UnknownProcessId_FallsBackToTheApplicationName()
+    public void GetMatchingStreamNodeIds_KnownButAbsentProcessId_DoesNotFallbackToTheApplicationName()
     {
         IReadOnlyList<int> nodes =
             LinuxAudioApplications.GetMatchingStreamNodeIds("Orphan", ParseGraph(), CreateProcesses());
 
-        Assert.That(nodes, Is.EquivalentTo(new[]
+        Assert.That(nodes, Is.Empty);
+    }
+
+    [Test]
+    public void MatchesNode_KnownPidMissingFromTable_DoesNotFallbackToName()
+    {
+        PipeWireGraph graph = new PipeWireGraph(null,
+        [
+            new PipeWireNode(80, "other", "Stream/Output/Audio", "Other", "other", "audio", 9999)
+        ]);
+        Dictionary<int, LinuxProcessInfo> processes = new Dictionary<int, LinuxProcessInfo>
         {
-            78
-        }));
+            [200] = new LinuxProcessInfo(200, 1, "/usr/bin/other", "other")
+        };
+
+        IReadOnlyList<int> nodes =
+            LinuxAudioApplications.GetMatchingStreamNodeIds("/usr/bin/other", graph, processes);
+
+        Assert.That(nodes, Is.Empty);
     }
 
     [Test]

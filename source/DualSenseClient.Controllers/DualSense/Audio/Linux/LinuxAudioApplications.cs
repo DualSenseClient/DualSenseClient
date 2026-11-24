@@ -132,7 +132,7 @@ internal static class LinuxAudioApplications
         List<int> nodes = new List<int>();
         foreach (PipeWireNode node in graph.OutputStreams)
         {
-            if (MatchesNode(selector, node, processIds, processes))
+            if (MatchesNode(selector, node, processIds))
             {
                 nodes.Add(node.Id);
             }
@@ -303,28 +303,19 @@ internal static class LinuxAudioApplications
     }
 
     /// <summary>
-    /// Whether a stream node belongs to the selector. A known but unrelated process id wins
-    /// over a name match, so a different application with the same name cannot be captured
-    /// by accident.
+    /// Whether a stream node belongs to the selector. A known process id decides the match,
+    /// so a stream whose process exited between the dump and the table scan can never pull
+    /// in an unrelated same-named stream; only streams with no process id fall back to a
+    /// name match.
     /// </summary>
     private static bool MatchesNode(
         string selector,
         PipeWireNode node,
-        IReadOnlySet<int> processIds,
-        IReadOnlyDictionary<int, LinuxProcessInfo> processes)
+        IReadOnlySet<int> processIds)
     {
         if (node.ProcessId != 0)
         {
-            int processId = (int)node.ProcessId;
-            if (processIds.Contains(processId))
-            {
-                return true;
-            }
-
-            if (processes.ContainsKey(processId))
-            {
-                return false;
-            }
+            return processIds.Contains((int)node.ProcessId);
         }
 
         return MatchesApplicationName(selector, node);

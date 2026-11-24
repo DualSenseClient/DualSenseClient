@@ -307,18 +307,15 @@ internal sealed class PipeWireApplicationAudioCapture : IForwardedAudioCapture, 
         }
 
         pollStop?.Set();
-        bool joined = pollThread is null || ReferenceEquals(pollThread, Thread.CurrentThread);
-        if (!joined)
+        if (pollThread is not null && !ReferenceEquals(pollThread, Thread.CurrentThread))
         {
             // A poll can be inside a bounded pw-dump/pw-link call; wait past the tool timeout
-            // before considering the thread still busy.
-            joined = pollThread!.Join(6000);
+            // before considering the thread still busy. The event is disposed either way: it
+            // was already signaled, and the poll loop tolerates disposal through its catch.
+            pollThread.Join(6000);
         }
 
-        if (joined)
-        {
-            pollStop?.Dispose();
-        }
+        pollStop?.Dispose();
 
         capture?.Dispose();
     }

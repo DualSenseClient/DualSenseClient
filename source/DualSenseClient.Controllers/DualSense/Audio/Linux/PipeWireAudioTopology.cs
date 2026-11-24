@@ -90,6 +90,7 @@ internal static class PipeWireTool
             if (!process.WaitForExit(timeoutMs))
             {
                 TryKill(process);
+                ObserveReadTasks(outputTask, errorTask);
                 standardError = $"'{fileName}' did not exit within {timeoutMs} ms";
                 return false;
             }
@@ -125,6 +126,27 @@ internal static class PipeWireTool
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
         {
             // Already exited between the timeout check and the kill.
+        }
+    }
+
+    /// <summary>
+    /// Observes the pending stream reads of a killed tool so a fault (for example an
+    /// <see cref="ObjectDisposedException"/> from the disposed process) never escapes as
+    /// an unobserved task exception.
+    /// </summary>
+    private static void ObserveReadTasks(Task<string> outputTask, Task<string> errorTask)
+    {
+        Task<string>[] pending = new Task<string>[]
+        {
+            outputTask, errorTask
+        };
+        foreach (Task<string> pendingTask in pending)
+        {
+            pendingTask.ContinueWith(
+                static task => _ = task.Exception,
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted,
+                TaskScheduler.Default);
         }
     }
 }
