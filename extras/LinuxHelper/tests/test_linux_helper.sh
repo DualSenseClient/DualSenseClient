@@ -516,6 +516,99 @@ if [ "$?" -ne 0 ]; then
     fail "USB/IP daemon protocol client failed"
 fi
 
+# Shared USB/IP deadline: every child process of one attach shares a single
+# absolute deadline instead of each getting its own full timeout.
+SHARED_SYSFS="$TMP/usbip-shared-sys"
+SHARED_BIN="$TMP/usbip-shared-bin"
+SHARED_SOCKET="$TMP/usbip-shared.sock"
+mkdir -p "$SHARED_SYSFS/devices/platform/vhci_hcd.0" "$SHARED_BIN"
+cat > "$SHARED_BIN/usbip" <<'EOF'
+#!/bin/sh
+if [ "$1" = "port" ]; then
+    sleep 1
+    exit 0
+fi
+sleep 30
+exit 0
+EOF
+chmod +x "$SHARED_BIN/usbip"
+HELPER="$HELPER" TMP="$TMP" DAEMON_SYS="$DAEMON_SYS" DAEMON_DEV="$DAEMON_DEV" \
+DAEMON_RUN="$DAEMON_RUN" SHARED_SYSFS="$SHARED_SYSFS" SHARED_BIN="$SHARED_BIN" \
+SHARED_SOCKET="$SHARED_SOCKET" run_python - <<'PY'
+import os
+import pathlib
+import socket
+import subprocess
+import time
+
+HELPER = os.environ["HELPER"]
+TMP = pathlib.Path(os.environ["TMP"])
+SHARED_SYSFS = os.environ["SHARED_SYSFS"]
+SHARED_BIN = os.environ["SHARED_BIN"]
+SHARED_SOCKET = pathlib.Path(os.environ["SHARED_SOCKET"])
+
+env = os.environ.copy()
+env.update(
+    {
+        "HIDING_SYSFS_ROOT": os.environ["DAEMON_SYS"],
+        "HIDING_DEV_ROOT": os.environ["DAEMON_DEV"],
+        "HIDING_RUN_DIR": os.environ["DAEMON_RUN"],
+        "HIDING_SOCKET": str(SHARED_SOCKET),
+        "USBIP_SYSFS_ROOT": SHARED_SYSFS,
+        "USBIP_TIMEOUT_MS": "1500",
+        "PATH": f"{SHARED_BIN}:/usr/bin:/bin",
+    }
+)
+process = subprocess.Popen(
+    [HELPER], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True
+)
+try:
+    deadline = time.time() + 5
+    while time.time() < deadline:
+        if SHARED_SOCKET.exists():
+            break
+        if process.poll() is not None:
+            raise AssertionError("helper exited before creating the shared-deadline socket")
+        time.sleep(0.05)
+    assert SHARED_SOCKET.exists(), "helper did not create the shared-deadline socket"
+
+    client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    client.settimeout(30)
+    try:
+        client.connect(str(SHARED_SOCKET))
+        stream = client.makefile("rwb", buffering=0)
+        stream.write(b"HELLO 1\n")
+        hello = stream.readline().decode().rstrip("\r\n")
+        assert hello.startswith("OK 1 "), hello
+
+        # The fake port call sleeps 1 s and the fake attach sleeps 30 s. With
+        # one shared 1.5 s deadline the request must time out after about
+        # 1.5 s; with one timeout per child it would take about 2.5 s.
+        start = time.monotonic()
+        stream.write(b"USBIP ATTACH 127.0.0.1 3241 1-1\n")
+        response = stream.readline().decode().rstrip("\r\n")
+        elapsed = time.monotonic() - start
+        assert response.startswith("ERR ETIMEDOUT "), response
+        assert elapsed < 2.2, f"attach took {elapsed:.2f}s without a shared deadline"
+        assert elapsed >= 1.0, f"attach returned in {elapsed:.2f}s without waiting out the deadline"
+        stream.write(b"QUIT\n")
+        stream.readline()
+        stream.close()
+    finally:
+        client.close()
+finally:
+    if process.poll() is None:
+        process.terminate()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=5)
+PY
+if [ "$?" -ne 0 ]; then
+    fail "USB/IP shared deadline client failed"
+fi
+
 NO_SOCKET_RUN="$TMP/no-socket-run"
 mkdir -p "$NO_SOCKET_RUN"
 touch "$NO_SOCKET_RUN/hiding.sock"

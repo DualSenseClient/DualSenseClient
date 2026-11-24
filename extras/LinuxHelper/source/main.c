@@ -54,7 +54,7 @@ static const char* run_dir;
 static const char* sysfs_root;
 static const char* dev_root;
 static const char* usbip_sysfs_root;
-static int usbip_timeout_ms = 20000;
+static int usbip_timeout_ms = USBIP_TIMEOUT_DEFAULT_MS;
 static char direct_socket_path[HIDING_MAX_PATH];
 static bool direct_socket_bound;
 static time_t last_client_time;
@@ -525,7 +525,8 @@ static bool handle_usbip_attach(struct client_state* client, char* line)
     char error[512] = {0};
     int vhci_port = -1;
     bool port_known = false;
-    int result = usbip_attach_device(usbip_sysfs_root, usbip_timeout_ms, host, port, busid,
+    int64_t deadline = usbip_deadline_ms_from_now(usbip_timeout_ms);
+    int result = usbip_attach_device(usbip_sysfs_root, deadline, host, port, busid,
                                      &vhci_port, &port_known, error, sizeof(error));
     if (result != 0)
     {
@@ -558,7 +559,8 @@ static bool handle_usbip_detach(struct client_state* client, char* line)
     }
 
     char error[512] = {0};
-    int result = usbip_detach_device(host, port, busid, usbip_timeout_ms, error, sizeof(error));
+    int64_t deadline = usbip_deadline_ms_from_now(usbip_timeout_ms);
+    int result = usbip_detach_device(host, port, busid, deadline, error, sizeof(error));
     if (result != 0)
     {
         return send_error(client, usbip_error_code(result),
@@ -1087,12 +1089,7 @@ int main(void)
         const char* end = NULL;
         if (hiding_parse_uint(timeout_text, 10, 120000, &parsed, &end) && *end == '\0')
         {
-            if (parsed < 100)
-            {
-                parsed = 100;
-            }
-
-            usbip_timeout_ms = (int)parsed;
+            usbip_timeout_ms = usbip_clamp_timeout_ms((long)parsed);
         }
     }
 

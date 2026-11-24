@@ -1,3 +1,5 @@
+using DualSenseClient.Core.Linux;
+
 namespace DualSenseClient.HidHide;
 
 /// <summary>
@@ -18,10 +20,10 @@ internal sealed class LinuxHidingOptions
     /// <summary>
     /// Unix socket exposed by the hiding helper.
     /// </summary>
-    public string SocketPath { get; init; } = "/run/dualsenseclient/helper.sock";
+    public string SocketPath { get; init; } = LinuxHelperProtocol.DefaultSocketPath;
 
     /// <summary>
     /// Group that owns hidden device nodes and the helper socket.
     /// </summary>
-    public string GroupName { get; init; } = "dualsenseclient";
+    public string GroupName { get; init; } = LinuxHelperProtocol.GroupName;
 }

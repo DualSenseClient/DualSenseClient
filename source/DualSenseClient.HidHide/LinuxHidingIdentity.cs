@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using DualSenseClient.Core.Linux;
 
 namespace DualSenseClient.HidHide;
 
@@ -26,34 +27,7 @@ internal static class LinuxHidingIdentity
     /// <param name="gid">Resolved GID when found.</param>
     /// <returns><c>true</c> when the group exists; otherwise <c>false</c>.</returns>
     public static bool TryGetGroupGid(string groupFile, string groupName, out uint gid)
-    {
-        gid = 0;
-
-        try
-        {
-            foreach (string line in File.ReadLines(groupFile))
-            {
-                string[] parts = line.Split(':');
-                if (parts.Length < 3 || !string.Equals(parts[0], groupName, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                if (uint.TryParse(parts[2], out uint parsed))
-                {
-                    gid = parsed;
-                    return true;
-                }
-
-                return false;
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-        }
-
-        return false;
-    }
+        => LinuxGroupDatabase.TryGetGid(groupFile, groupName, out gid);
 
     /// <summary>
     /// Reads <c>HID_UNIQ</c> for the hidraw device at <paramref name="devicePath"/>.

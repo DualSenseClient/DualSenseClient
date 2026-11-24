@@ -46,6 +46,32 @@ static int64_t monotonic_milliseconds(void)
     return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 
+int usbip_clamp_timeout_ms(long requested)
+{
+    if (requested < USBIP_TIMEOUT_MIN_MS)
+    {
+        return USBIP_TIMEOUT_MIN_MS;
+    }
+
+    if (requested > USBIP_TIMEOUT_MAX_MS)
+    {
+        return USBIP_TIMEOUT_MAX_MS;
+    }
+
+    return (int)requested;
+}
+
+int64_t usbip_deadline_ms_from_now(int timeout_ms)
+{
+    int64_t deadline = monotonic_milliseconds() + timeout_ms;
+    if (deadline <= 0)
+    {
+        deadline = INT64_MAX;
+    }
+
+    return deadline;
+}
+
 static void flatten_output(char* destination, size_t destination_size,
                            const char* source, size_t source_length)
 {
@@ -81,7 +107,7 @@ static void flatten_output(char* destination, size_t destination_size,
     destination[out] = '\0';
 }
 
-static int run_process(const char* const argv[], int timeout_ms, char* output,
+static int run_process(const char* const argv[], int64_t deadline_ms, char* output,
                        size_t output_size, char* error, size_t error_size)
 {
     if (output != NULL && output_size > 0)
@@ -128,7 +154,7 @@ static int run_process(const char* const argv[], int timeout_ms, char* output,
     char raw[USBIP_MAX_OUTPUT];
     size_t raw_length = 0;
     bool timed_out = false;
-    int64_t deadline = monotonic_milliseconds() + timeout_ms;
+    int64_t deadline = deadline_ms;
     if (deadline <= 0)
     {
         deadline = INT64_MAX;
@@ -143,11 +169,12 @@ static int run_process(const char* const argv[], int timeout_ms, char* output,
             break;
         }
 
+        int poll_timeout = remaining > INT_MAX ? INT_MAX : (int)remaining;
         struct pollfd descriptor;
         descriptor.fd = pipe_fds[0];
         descriptor.events = POLLIN | POLLHUP;
         descriptor.revents = 0;
-        int ready = poll(&descriptor, 1, (int)remaining);
+        int ready = poll(&descriptor, 1, poll_timeout);
         if (ready < 0)
         {
             if (errno == EINTR)
@@ -230,7 +257,8 @@ static int run_process(const char* const argv[], int timeout_ms, char* output,
 
     if (timed_out)
     {
-        set_error(error, error_size, "%s timed out after %d ms", argv[0], timeout_ms);
+        set_error(error, error_size, "%s timed out waiting for the shared USB/IP deadline",
+                  argv[0]);
         return -ETIMEDOUT;
     }
 
@@ -591,7 +619,7 @@ enum usbip_port_lookup usbip_find_port(const char* output, const char* host,
     return USBIP_PORT_NOT_FOUND;
 }
 
-int usbip_ensure_vhci(const char* sysfs_root, int timeout_ms,
+int usbip_ensure_vhci(const char* sysfs_root, int64_t deadline_ms,
                       char* error, size_t error_size)
 {
     if (vhci_present(sysfs_root))
@@ -601,7 +629,7 @@ int usbip_ensure_vhci(const char* sysfs_root, int timeout_ms,
 
     char output[USBIP_TOOL_OUTPUT];
     const char* argv[] = {"modprobe", "vhci-hcd", NULL};
-    int result = run_process(argv, timeout_ms, output, sizeof(output), error, error_size);
+    int result = run_process(argv, deadline_ms, output, sizeof(output), error, error_size);
     if (result != 0)
     {
         if (result == -ENOENT)
@@ -623,7 +651,7 @@ int usbip_ensure_vhci(const char* sysfs_root, int timeout_ms,
     return 0;
 }
 
-int usbip_attach_device(const char* sysfs_root, int timeout_ms, const char* host,
+int usbip_attach_device(const char* sysfs_root, int64_t deadline_ms, const char* host,
                         unsigned int port, const char* busid, int* vhci_port,
                         bool* port_known, char* error, size_t error_size)
 {
@@ -643,7 +671,7 @@ int usbip_attach_device(const char* sysfs_root, int timeout_ms, const char* host
         return -EINVAL;
     }
 
-    int result = usbip_ensure_vhci(sysfs_root, timeout_ms, error, error_size);
+    int result = usbip_ensure_vhci(sysfs_root, deadline_ms, error, error_size);
     if (result != 0)
     {
         return result;
@@ -651,7 +679,7 @@ int usbip_attach_device(const char* sysfs_root, int timeout_ms, const char* host
 
     char port_output[USBIP_MAX_OUTPUT];
     const char* port_argv[] = {"usbip", "port", NULL};
-    result = run_process(port_argv, timeout_ms, port_output, sizeof(port_output), error, error_size);
+    result = run_process(port_argv, deadline_ms, port_output, sizeof(port_output), error, error_size);
     if (result != 0)
     {
         return result;
@@ -700,7 +728,7 @@ int usbip_attach_device(const char* sysfs_root, int timeout_ms, const char* host
     const char* attach_argv[] = {"usbip", "--tcp-port", port_text, "attach", "-r", host,
                                  "-b", busid, NULL};
     char attach_output[USBIP_MAX_OUTPUT];
-    result = run_process(attach_argv, timeout_ms, attach_output, sizeof(attach_output),
+    result = run_process(attach_argv, deadline_ms, attach_output, sizeof(attach_output),
                          error, error_size);
     if (result != 0)
     {
@@ -729,7 +757,7 @@ int usbip_attach_device(const char* sysfs_root, int timeout_ms, const char* host
         return 0;
     }
 
-    result = run_process(port_argv, timeout_ms, port_output, sizeof(port_output), error, error_size);
+    result = run_process(port_argv, deadline_ms, port_output, sizeof(port_output), error, error_size);
     if (result == 0)
     {
         lookup = usbip_find_port(port_output, host, port, busid, &existing_port);
@@ -751,7 +779,7 @@ int usbip_attach_device(const char* sysfs_root, int timeout_ms, const char* host
 }
 
 int usbip_detach_device(const char* host, unsigned int port, const char* busid,
-                        int timeout_ms, char* error, size_t error_size)
+                        int64_t deadline_ms, char* error, size_t error_size)
 {
     if (!usbip_host_valid(host) || !usbip_port_valid(port) || !usbip_busid_valid(busid))
     {
@@ -761,7 +789,7 @@ int usbip_detach_device(const char* host, unsigned int port, const char* busid,
 
     char port_output[USBIP_MAX_OUTPUT];
     const char* port_argv[] = {"usbip", "port", NULL};
-    int result = run_process(port_argv, timeout_ms, port_output, sizeof(port_output), error, error_size);
+    int result = run_process(port_argv, deadline_ms, port_output, sizeof(port_output), error, error_size);
     if (result != 0)
     {
         return result;
@@ -800,7 +828,7 @@ int usbip_detach_device(const char* host, unsigned int port, const char* busid,
     }
 
     const char* detach_argv[] = {"usbip", "detach", "-p", port_text, NULL};
-    result = run_process(detach_argv, timeout_ms, port_output, sizeof(port_output),
+    result = run_process(detach_argv, deadline_ms, port_output, sizeof(port_output),
                          error, error_size);
     if (result != 0)
     {

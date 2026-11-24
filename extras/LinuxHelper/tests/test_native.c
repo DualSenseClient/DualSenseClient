@@ -421,6 +421,15 @@ int main(void)
     assert(hiding_marker_load(run_dir, "11:22:33:44:55:66", &loaded_snapshot) == -ENODATA);
     assert(hiding_marker_clear(run_dir, "11:22:33:44:55:66") == 0);
 
+    assert(usbip_clamp_timeout_ms(20000) == 20000);
+    assert(usbip_clamp_timeout_ms(100) == 100);
+    assert(usbip_clamp_timeout_ms(25000) == 25000);
+    assert(usbip_clamp_timeout_ms(0) == 100);
+    assert(usbip_clamp_timeout_ms(-5) == 100);
+    assert(usbip_clamp_timeout_ms(120000) == 25000);
+    assert(usbip_clamp_timeout_ms(25001) == 25000);
+    assert(usbip_deadline_ms_from_now(1500) > 0);
+
     remove_tree(root);
     return 0;
 }

@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 bool usbip_host_valid(const char* host);
 bool usbip_busid_valid(const char* busid);
@@ -21,14 +22,22 @@ enum usbip_port_lookup usbip_find_port(const char* output, const char* host,
                                        unsigned int port, const char* busid,
                                        int* vhci_port);
 
-int usbip_ensure_vhci(const char* sysfs_root, int timeout_ms,
+#define USBIP_TIMEOUT_DEFAULT_MS 20000
+#define USBIP_TIMEOUT_MIN_MS 100
+#define USBIP_TIMEOUT_MAX_MS 25000
+
+int usbip_clamp_timeout_ms(long requested);
+
+int64_t usbip_deadline_ms_from_now(int timeout_ms);
+
+int usbip_ensure_vhci(const char* sysfs_root, int64_t deadline_ms,
                       char* error, size_t error_size);
 
-int usbip_attach_device(const char* sysfs_root, int timeout_ms, const char* host,
+int usbip_attach_device(const char* sysfs_root, int64_t deadline_ms, const char* host,
                         unsigned int port, const char* busid, int* vhci_port,
                         bool* port_known, char* error, size_t error_size);
 
 int usbip_detach_device(const char* host, unsigned int port, const char* busid,
-                        int timeout_ms, char* error, size_t error_size);
+                        int64_t deadline_ms, char* error, size_t error_size);
 
 #endif
