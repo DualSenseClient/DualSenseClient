@@ -102,6 +102,9 @@ sudo env "PATH=$PATH" DUALSENSE_HIDING_INTEGRATION=1 \
   uv run python extras/LinuxHelper/tests/test_linux_helper_integration.py
 ```
 
+Add `DUALSENSE_USBIP_INTEGRATION=1` to also verify the USB/IP prerequisites and
+helper capability.
+
 It verifies:
 
 - group, mode, and ACL changes while hidden
@@ -110,6 +113,10 @@ It verifies:
 - duplicate and shared hides
 - exact owner/group/mode/ACL restoration after unhide
 - cleanup of stale markers and permissions
+- with `DUALSENSE_USBIP_INTEGRATION=1`: `usbip` is installed, `vhci-hcd` is
+  available, the handshake advertises `usbip=1`, and non-loopback attach is
+  rejected. The real attach/detach path runs in the C# `EMULATION_INTEGRATION=1`
+  suite with the helper installed and the `dualsenseclient` group.
 
 The test temporarily disables any installed production 72/74 hiding rules so
 it exercises the checkout's templates, then restores them. It modifies real

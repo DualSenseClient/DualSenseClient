@@ -248,6 +248,13 @@ def main() -> int:
     try:
         wait_for(socket_path.exists, "helper socket", 10)
         client = Client(socket_path)
+        if os.environ.get("DUALSENSE_USBIP_INTEGRATION") == "1":
+            run(["usbip", "version"], capture_output=True)
+            run(["modinfo", "vhci-hcd"], capture_output=True)
+            hello = client.request("HELLO 1")
+            assert "usbip=1" in hello, hello
+            response = client.request("USBIP ATTACH 10.0.0.1 3241 1-1")
+            assert response.startswith("ERR EINVAL "), response
         hello = client.request("HELLO 1")
         assert hello.startswith("OK 1 "), hello
 

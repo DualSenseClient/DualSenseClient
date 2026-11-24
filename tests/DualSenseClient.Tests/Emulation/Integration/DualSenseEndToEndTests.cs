@@ -8,15 +8,18 @@ namespace DualSenseClient.Tests.Emulation.Integration;
 
 /// <summary>
 /// End-to-end integration test of the DualSense persona over the whole Emulation path: the facade
-/// serves a DualSense (VID 0x054C / PID 0x0CE6) over USB/IP, the production usbip.exe attach
+/// serves a DualSense (VID 0x054C / PID 0x0CE6) over USB/IP, the production platform attach
 /// strategy attaches it to this machine, the controller enumerates as a real HID device, the 64-byte
 /// input report 0x01 flows from the persona to the host, a pressed Cross bit set through
 /// <see cref="DualSenseDevice.SetInput"/> becomes observable in the stream, an interrupt OUT report
 /// 0x02 carrying a lightbar color flows back into <see cref="DualSenseDevice.OutputReportReceived"/>,
 /// and detach makes the device disappear again. Gated behind EMULATION_INTEGRATION=1: without the
 /// environment variable every test is ignored (CI and normal runs never attach devices to the
-/// machine). An attach failure - e.g. no usbip-win2 installation - is a failure signal of this test,
-/// not a skip. The shared plumbing lives in <see cref="EmulationIntegrationSupport"/>.
+/// machine). An attach failure - e.g. no usbip-win2 installation on Windows or no helper on Linux -
+/// is a failure signal of this test, not a skip. On Linux the test must run with the
+/// <c>dualsenseclient</c> group and the Linux helper installed, for example
+/// <c>sg dualsenseclient -c 'EMULATION_INTEGRATION=1 dotnet test ...'</c>. The shared plumbing lives
+/// in <see cref="EmulationIntegrationSupport"/>.
 /// </summary>
 [TestFixture]
 public sealed class DualSenseEndToEndTests
@@ -114,7 +117,7 @@ public sealed class DualSenseEndToEndTests
             Assert.Fail($"The DualSense could not be attached to this machine: {attachError}");
         }
 
-        TestContext.Out.WriteLine($"Attached bus id \"1-1\" through the production usbip.exe strategy.");
+        TestContext.Out.WriteLine($"Attached bus id \"1-1\" through the production platform attach strategy.");
 
         bool detached = false;
         try

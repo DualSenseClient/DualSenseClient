@@ -15,6 +15,7 @@ namespace DualSenseClient.Tests.Emulation.Windows;
 public sealed class VhciDriverTests
 {
     [Test]
+    [Platform("Win")]
     public void Open_NonexistentDevicePath_ReturnsInvalidHandleWithoutThrowing()
     {
         VhciDriver driver = new VhciDriver();
@@ -26,6 +27,7 @@ public sealed class VhciDriverTests
     }
 
     [Test]
+    [Platform("Win")]
     public void TryConnect_InvalidHandle_ReturnsFalseWithWin32Error()
     {
         VhciDriver driver = new VhciDriver();
@@ -40,6 +42,7 @@ public sealed class VhciDriverTests
     }
 
     [Test]
+    [Platform("Win")]
     public void TryDisconnect_InvalidHandle_ReturnsFalseWithWin32Error()
     {
         VhciDriver driver = new VhciDriver();
