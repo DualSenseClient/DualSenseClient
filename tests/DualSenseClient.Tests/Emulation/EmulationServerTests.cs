@@ -347,6 +347,74 @@ public sealed class EmulationServerTests
     }
 
     [Test]
+    public void TryForceDetach_FailedAttach_CallsStrategyAndClearsState()
+    {
+        FakeAttachStrategy strategy = new FakeAttachStrategy
+        {
+            AttachResult = false,
+            AttachError = "attach failed",
+            DetachResult = true
+        };
+        using EmulationServer server = CreateServer(strategy);
+        server.Start();
+        DualShock4Device device = server.AddDualShock4();
+        Assert.That(server.TryAttach(device, out _), Is.False);
+
+        bool detached = server.TryForceDetach(device, out string? error);
+
+        Assert.That(detached, Is.True);
+        Assert.That(error, Is.Null);
+        Assert.That(strategy.DetachCalls, Is.EqualTo(new[]
+        {
+            "1-1"
+        }));
+
+        strategy.AttachResult = true;
+        strategy.AttachError = null;
+        Assert.That(server.TryAttach(device, out _), Is.True, "a force-detached device is attachable again");
+    }
+
+    [Test]
+    public void TryForceDetach_UnknownDevice_ReturnsFalseWithoutCallingStrategy()
+    {
+        FakeAttachStrategy strategy = new FakeAttachStrategy();
+        using EmulationServer server = CreateServer(strategy);
+        server.Start();
+        DualShock4Device device = new DualShock4Device(new DualShock4Identity());
+
+        bool detached = server.TryForceDetach(device, out string? error);
+
+        Assert.That(detached, Is.False);
+        Assert.That(error, Does.Contain("AddDualShock4"));
+        Assert.That(strategy.DetachCalls, Is.Empty);
+    }
+
+    [Test]
+    public void TryForceDetach_StrategyFails_KeepsRegistration()
+    {
+        FakeAttachStrategy strategy = new FakeAttachStrategy
+        {
+            AttachResult = false,
+            AttachError = "attach failed",
+            DetachResult = false,
+            DetachError = "detach failed"
+        };
+        using EmulationServer server = CreateServer(strategy);
+        server.Start();
+        DualShock4Device device = server.AddDualShock4();
+        Assert.That(server.TryAttach(device, out _), Is.False);
+
+        bool detached = server.TryForceDetach(device, out string? error);
+
+        Assert.That(detached, Is.False);
+        Assert.That(error, Is.EqualTo("detach failed"));
+        Assert.That(server.BusIds, Is.EqualTo(new[]
+        {
+            "1-1"
+        }));
+    }
+
+    [Test]
     public void TryDetach_DeviceNotAttached_ReturnsFalseWithoutCallingStrategy()
     {
         FakeAttachStrategy strategy = new FakeAttachStrategy();

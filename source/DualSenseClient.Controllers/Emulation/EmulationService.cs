@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using DualSenseClient.Controllers.Devices;
+using DualSenseClient.Core.Linux;
 using DualSenseClient.Controllers.DualSense.Audio;
 using DualSenseClient.Controllers.DualSense.Audio.Linux;
 using DualSenseClient.Controllers.DualSense.Audio.Windows;
@@ -110,14 +111,29 @@ public sealed class EmulationService : IEmulationService
     private static readonly DualSenseClientLogger _log = DualSenseClientLogger.For("EmulationService");
 
     /// <summary>
-    /// Whether virtual controller emulation is available on this platform. Disabled on
-    /// Linux for now.
+    /// Whether virtual controller emulation is implemented on this platform. This is the
+    /// service's creation gate and stays true on Linux even when the helper is not installed,
+    /// so tests can drive the service with injected attach strategies.
     /// </summary>
     public static bool IsSupported
     {
         get
         {
-            return !OperatingSystem.IsLinux();
+            return OperatingSystem.IsWindows() || OperatingSystem.IsLinux();
+        }
+    }
+
+    /// <summary>
+    /// Whether the UI should offer virtual controller emulation. On Windows this matches
+    /// <see cref="IsSupported"/>; on Linux the helper socket and the <c>dualsenseclient</c>
+    /// group must also be available.
+    /// </summary>
+    public static bool IsAvailable
+    {
+        get
+        {
+            return OperatingSystem.IsWindows()
+                   || (OperatingSystem.IsLinux() && LinuxHelperAccess.IsAvailable);
         }
     }
 
@@ -942,7 +958,7 @@ public sealed class EmulationService : IEmulationService
         if (creation is not null)
         {
             creation.Controller.Dispose();
-            server.TryDetach(creation.Persona, out _);
+            server.TryForceDetach(creation.Persona, out _);
             server.RemoveDevice(creation.Persona);
         }
 

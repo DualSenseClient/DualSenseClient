@@ -1,8 +1,8 @@
-namespace DualSenseClient.Emulation.Windows;
+namespace DualSenseClient.Emulation;
 
 /// <summary>
-/// Attaches exported Emulation devices to the local Windows host so they enumerate as real USB
-/// devices. Implementations never throw for operational failures: they return <see langword="false"/>
+/// Attaches exported Emulation devices to the local host so they enumerate as real USB devices.
+/// Implementations never throw for operational failures: they return <see langword="false"/>
 /// with an actionable <c>error</c> the caller can show to the user.
 /// </summary>
 public interface IUsbIpAttachStrategy

@@ -1,4 +1,4 @@
-using DualSenseClient.Emulation.Windows;
+using DualSenseClient.Emulation;
 
 namespace DualSenseClient.Tests.Emulation.TestSupport;
 

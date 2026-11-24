@@ -544,6 +544,8 @@ public sealed class EmulationServiceUsbIpTests
             Assert.That(_attachStrategy.AttachCalls[0].BusId, Is.EqualTo("1-1"));
             Assert.That(_attachStrategy.AttachCalls[1].BusId, Is.EqualTo("1-1"),
                 "the failed persona was unregistered again, freeing its bus id for the retry");
+            Assert.That(_attachStrategy.DetachCallCount, Is.EqualTo(2),
+                "each failed attach is force-detached before the persona is removed");
             Assert.That(_virtualFactory.Creations, Has.Count.EqualTo(2), "every attempt uses a fresh persona");
         });
     }

@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Net;
+using DualSenseClient.Core.Linux;
 using DualSenseClient.Emulation.Core;
+using DualSenseClient.Emulation.Linux;
 using DualSenseClient.Emulation.Devices.DualSense;
 using DualSenseClient.Emulation.Devices.DualShock4;
 using DualSenseClient.Emulation.Devices.Xbox360;
@@ -46,8 +48,9 @@ public sealed class EmulationServer : IDisposable
     /// Initializes the facade from <paramref name="options"/>: the USB/IP server is created from a
     /// snapshot of the relevant options and the attach strategy resolves once, in the order
     /// explicit <see cref="EmulationServerOptions.AttachStrategy"/>, then
-    /// <see cref="EmulationServerOptions.AttachStrategyFactory"/>, then the production default of a
-    /// native usbip-win2 VHCI strategy with the usbip.exe CLI as fallback.
+    /// <see cref="EmulationServerOptions.AttachStrategyFactory"/>, then the platform default: the
+    /// Linux helper on Linux, a native usbip-win2 VHCI strategy with the usbip.exe CLI as fallback
+    /// on Windows, and an unsupported-platform strategy elsewhere.
     /// </summary>
     /// <param name="options">Facade configuration; copied at construction.</param>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
@@ -229,6 +232,39 @@ public sealed class EmulationServer : IDisposable
     }
 
     /// <summary>
+    /// Detaches a device even when the facade never observed a successful attach. Used by the
+    /// create+discover cleanup path, where the helper may have attached the kernel-side device but
+    /// lost its response before the facade could record the attach.
+    /// </summary>
+    /// <param name="device">Registered device to detach.</param>
+    /// <param name="error">Actionable failure reason; <see langword="null"/> on success.</param>
+    /// <returns><see langword="true"/> when the strategy detached the device.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="device"/> is <see langword="null"/>.</exception>
+    public bool TryForceDetach(VirtualUsbDevice device, out string? error)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        DeviceEntry entry;
+        lock (_devicesLock)
+        {
+            if (!_devices.TryGetValue(device, out DeviceEntry? registered))
+            {
+                error = "The device is not registered with the server; add it with AddDualSense, AddDualShock4 or AddXbox360 first.";
+                return false;
+            }
+
+            entry = registered;
+        }
+
+        bool detached = _attachStrategy.TryDetach(entry.BusId, out error);
+        if (detached)
+        {
+            SetAttached(device, entry, false);
+        }
+
+        return detached;
+    }
+
+    /// <summary>
     /// Detaches a device that was attached through this facade by calling the attach strategy with
     /// its bus id. A device that is not attached is not detached.
     /// </summary>
@@ -313,10 +349,22 @@ public sealed class EmulationServer : IDisposable
                        "The AttachStrategyFactory configured on the EmulationServerOptions returned null; it must return an attach strategy.");
         }
 
-        return new FallbackAttachStrategy(
-            new VhciIoctlAttachStrategy(new VhciDriver(), options.Logger),
-            new UsbIpExeAttachStrategy(new ProcessRunner(), options.Logger),
-            options.Logger);
+        if (OperatingSystem.IsLinux())
+        {
+            return new LinuxHelperUsbIpAttachStrategy(
+                new LinuxHelperConnection(LinuxHelperProtocol.DefaultSocketPath),
+                options.Logger);
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            return new FallbackAttachStrategy(
+                new VhciIoctlAttachStrategy(new VhciDriver(), options.Logger),
+                new UsbIpExeAttachStrategy(new ProcessRunner(), options.Logger),
+                options.Logger);
+        }
+
+        return new UnsupportedAttachStrategy();
     }
 
     /// <summary>
