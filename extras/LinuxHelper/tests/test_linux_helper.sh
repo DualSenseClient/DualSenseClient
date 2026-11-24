@@ -242,6 +242,280 @@ fi
 wait "$HELPER_PID" 2>/dev/null || true
 HELPER_PID=
 
+HELPER="$HELPER" TMP="$TMP" DAEMON_SYS="$DAEMON_SYS" DAEMON_DEV="$DAEMON_DEV" \
+DAEMON_RUN="$DAEMON_RUN" run_python - <<'PY'
+import os
+import pathlib
+import socket
+import subprocess
+import time
+
+HELPER = os.environ["HELPER"]
+TMP = pathlib.Path(os.environ["TMP"])
+DAEMON_SYS = os.environ["DAEMON_SYS"]
+DAEMON_DEV = os.environ["DAEMON_DEV"]
+DAEMON_RUN = os.environ["DAEMON_RUN"]
+FAKE_BIN = TMP / "usbip-bin"
+EMPTY_BIN = TMP / "usbip-empty-bin"
+FAKE_BIN.mkdir()
+EMPTY_BIN.mkdir()
+CALLS = TMP / "usbip-calls"
+MODE = TMP / "usbip-mode"
+PORT_OUTPUT = TMP / "usbip-port-output"
+ATTACH_OUTPUT = TMP / "usbip-attach-output"
+MODE.write_text("ok", encoding="utf-8")
+PORT_OUTPUT.write_text("", encoding="utf-8")
+ATTACH_OUTPUT.write_text("", encoding="utf-8")
+CALLS.write_text("", encoding="utf-8")
+
+(FAKE_BIN / "usbip").write_text(
+    """#!/bin/sh
+printf '%s\\n' "$*" >> "$USBIP_CALLS"
+mode=$(cat "$USBIP_MODE")
+if [ "$1" = "port" ]; then
+    [ -f "$USBIP_PORT_OUTPUT" ] && cat "$USBIP_PORT_OUTPUT"
+    exit 0
+fi
+if [ "$3" = "attach" ]; then
+    if [ "$mode" = "timeout" ]; then
+        sleep 30
+        exit 0
+    fi
+    if [ "$mode" = "fail" ]; then
+        echo "simulated attach failure" >&2
+        exit 1
+    fi
+    [ -f "$USBIP_ATTACH_OUTPUT" ] && cat "$USBIP_ATTACH_OUTPUT"
+    exit 0
+fi
+if [ "$1" = "detach" ]; then
+    if [ "$mode" = "detach-fail" ]; then
+        echo "simulated detach failure" >&2
+        exit 1
+    fi
+    exit 0
+fi
+exit 0
+""",
+    encoding="utf-8",
+)
+(FAKE_BIN / "usbip").chmod(0o755)
+(FAKE_BIN / "modprobe").write_text(
+    """#!/bin/sh
+printf '%s\\n' "$*" >> "$USBIP_CALLS"
+mkdir -p "$USBIP_SYSFS_ROOT/devices/platform/vhci_hcd.0"
+exit 0
+""",
+    encoding="utf-8",
+)
+(FAKE_BIN / "modprobe").chmod(0o755)
+
+
+def wait_for_socket(path, process):
+    deadline = time.time() + 5
+    while time.time() < deadline:
+        if path.exists():
+            return
+        if process.poll() is not None:
+            raise AssertionError(
+                f"helper exited before creating {path}: {process.stderr.read() if process.stderr else ''}"
+            )
+        time.sleep(0.05)
+    raise AssertionError(f"helper did not create {path}")
+
+
+def start_helper(index, path, sysfs_root, path_value):
+    env = os.environ.copy()
+    env.update(
+        {
+            "HIDING_SYSFS_ROOT": DAEMON_SYS,
+            "HIDING_DEV_ROOT": DAEMON_DEV,
+            "HIDING_RUN_DIR": DAEMON_RUN,
+            "HIDING_SOCKET": str(path),
+            "USBIP_SYSFS_ROOT": str(sysfs_root),
+            "USBIP_TIMEOUT_MS": "200",
+            "USBIP_CALLS": str(CALLS),
+            "USBIP_MODE": str(MODE),
+            "USBIP_PORT_OUTPUT": str(PORT_OUTPUT),
+            "USBIP_ATTACH_OUTPUT": str(ATTACH_OUTPUT),
+            "PATH": path_value,
+        }
+    )
+    process = subprocess.Popen(
+        [HELPER],
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    wait_for_socket(path, process)
+    return process
+
+
+class Client:
+    def __init__(self, path):
+        self.socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.socket.settimeout(5)
+        self.socket.connect(str(path))
+        self.stream = self.socket.makefile("rwb", buffering=0)
+
+    def request(self, line):
+        self.stream.write((line + "\n").encode())
+        response = self.stream.readline()
+        assert response, f"no response for {line}"
+        return response.decode().rstrip("\r\n")
+
+    def close(self):
+        self.stream.close()
+        self.socket.close()
+
+
+def reset():
+    CALLS.write_text("", encoding="utf-8")
+    PORT_OUTPUT.write_text("", encoding="utf-8")
+    ATTACH_OUTPUT.write_text("", encoding="utf-8")
+    MODE.write_text("ok", encoding="utf-8")
+
+
+def calls():
+    return CALLS.read_text(encoding="utf-8").splitlines()
+
+
+def expect_error(client, request, code):
+    response = client.request(request)
+    assert response.startswith(f"ERR {code} "), response
+
+
+SYSFS = TMP / "usbip-sys"
+(SYSFS / "devices" / "platform" / "vhci_hcd.0").mkdir(parents=True)
+SOCKET = TMP / "usbip.sock"
+
+helper = start_helper(0, SOCKET, SYSFS, f"{FAKE_BIN}:/usr/bin:/bin")
+client = Client(SOCKET)
+try:
+    hello = client.request("HELLO 1")
+    assert hello.startswith("OK 1 "), hello
+    assert "usbip=1" in hello, hello
+
+    reset()
+    ATTACH_OUTPUT.write_text("port 2 attached\n", encoding="utf-8")
+    assert client.request("USBIP ATTACH 127.0.0.1 3241 1-1") == "OK 2"
+    assert "--tcp-port 3241 attach -r 127.0.0.1 -b 1-1" in calls(), calls()
+
+    reset()
+    PORT_OUTPUT.write_text(
+        "Port 00: <Port in Use>\n       1-1 -> usbip://127.0.0.1:3241/1-1\n",
+        encoding="utf-8",
+    )
+    MODE.write_text("fail", encoding="utf-8")
+    assert client.request("USBIP ATTACH 127.0.0.1 3241 1-1") == "OK 0"
+    assert not any("attach" in call for call in calls()), calls()
+
+    reset()
+    PORT_OUTPUT.write_text(
+        "Port 00: <Port in Use>\n       1-1 -> usbip://127.0.0.1:3242/1-1\n",
+        encoding="utf-8",
+    )
+    expect_error(client, "USBIP ATTACH 127.0.0.1 3241 1-1", "EBUSY")
+
+    reset()
+    PORT_OUTPUT.write_text(
+        "Port 00: <Port in Use>\n       1-1 -> usbip://127.0.0.1:3241/1-1\n",
+        encoding="utf-8",
+    )
+    assert client.request("USBIP DETACH 127.0.0.1 3241 1-1") == "OK"
+    assert "detach -p 0" in calls(), calls()
+
+    reset()
+    expect_error(client, "USBIP ATTACH 10.0.0.1 3241 1-1", "EINVAL")
+    expect_error(client, "USBIP ATTACH 127.0.0.1 0 1-1", "EINVAL")
+    expect_error(client, "USBIP ATTACH 127.0.0.1 3241 1", "EINVAL")
+    assert calls() == [], calls()
+
+    reset()
+    MODE.write_text("fail", encoding="utf-8")
+    expect_error(client, "USBIP ATTACH 127.0.0.1 3241 1-1", "EIO")
+    assert any("attach" in call for call in calls()), calls()
+
+    reset()
+    MODE.write_text("timeout", encoding="utf-8")
+    expect_error(client, "USBIP ATTACH 127.0.0.1 3241 1-1", "ETIMEDOUT")
+    reset()
+    PORT_OUTPUT.write_text(
+        "Port 00: <Port in Use>\n       1-1 -> usbip://127.0.0.1:3241/1-1\n",
+        encoding="utf-8",
+    )
+    assert client.request("USBIP DETACH 127.0.0.1 3241 1-1") == "OK"
+
+    reset()
+    expect_error(client, "USBIP DETACH 127.0.0.1 3241 1-1", "ENODEV")
+
+    reset()
+    PORT_OUTPUT.write_text(
+        "Port 00: <Port in Use>\n       1-1 -> usbip://127.0.0.1:3241/1-1\n"
+        "Port 01: <Port in Use>\n       1-1 -> usbip://127.0.0.1:3241/1-1\n",
+        encoding="utf-8",
+    )
+    expect_error(client, "USBIP DETACH 127.0.0.1 3241 1-1", "EBUSY")
+
+    assert client.request("QUIT") == "OK"
+finally:
+    client.close()
+    if helper.poll() is None:
+        helper.terminate()
+    try:
+        helper.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        helper.kill()
+        helper.wait(timeout=5)
+
+# Missing usbip: the helper must fail with guidance, not crash.
+MISSING_SOCKET = TMP / "usbip-missing.sock"
+missing = start_helper(1, MISSING_SOCKET, SYSFS, str(EMPTY_BIN))
+missing_client = Client(MISSING_SOCKET)
+try:
+    assert missing_client.request("HELLO 1").startswith("OK 1 ")
+    response = missing_client.request("USBIP ATTACH 127.0.0.1 3241 1-1")
+    assert response.startswith("ERR ENOENT "), response
+    assert "usbip" in response, response
+    assert missing_client.request("QUIT") == "OK"
+finally:
+    missing_client.close()
+    if missing.poll() is None:
+        missing.terminate()
+    try:
+        missing.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        missing.kill()
+        missing.wait(timeout=5)
+
+# Module loading: no vhci device, fake modprobe creates it.
+MODPROBE_SYSFS = TMP / "usbip-modprobe-sys"
+MODPROBE_SYSFS.mkdir()
+MODPROBE_SOCKET = TMP / "usbip-modprobe.sock"
+modprobe_helper = start_helper(2, MODPROBE_SOCKET, MODPROBE_SYSFS, f"{FAKE_BIN}:/usr/bin:/bin")
+modprobe_client = Client(MODPROBE_SOCKET)
+try:
+    reset()
+    ATTACH_OUTPUT.write_text("port 3 attached\n", encoding="utf-8")
+    assert modprobe_client.request("USBIP ATTACH 127.0.0.1 3241 1-1") == "OK 3"
+    assert "vhci-hcd" in calls(), calls()
+    assert (MODPROBE_SYSFS / "devices" / "platform" / "vhci_hcd.0").is_dir()
+    assert modprobe_client.request("QUIT") == "OK"
+finally:
+    modprobe_client.close()
+    if modprobe_helper.poll() is None:
+        modprobe_helper.terminate()
+    try:
+        modprobe_helper.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        modprobe_helper.kill()
+        modprobe_helper.wait(timeout=5)
+PY
+if [ "$?" -ne 0 ]; then
+    fail "USB/IP daemon protocol client failed"
+fi
+
 NO_SOCKET_RUN="$TMP/no-socket-run"
 mkdir -p "$NO_SOCKET_RUN"
 touch "$NO_SOCKET_RUN/hiding.sock"

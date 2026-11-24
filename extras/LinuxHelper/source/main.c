@@ -1,5 +1,6 @@
 #include "hiding.h"
 #include "hiding_markers.h"
+#include "usbip_attach.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -17,7 +18,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define HIDING_HELPER_VERSION "0.1.0"
+#define HIDING_HELPER_VERSION "0.2.0"
 #define HIDING_GROUP "dualsenseclient"
 #define HIDING_MAX_CLIENTS 8
 #define HIDING_MAX_CLIENT_IDS 8
@@ -52,6 +53,8 @@ static volatile sig_atomic_t stop_requested;
 static const char* run_dir;
 static const char* sysfs_root;
 static const char* dev_root;
+static const char* usbip_sysfs_root;
+static int usbip_timeout_ms = 20000;
 static char direct_socket_path[HIDING_MAX_PATH];
 static bool direct_socket_bound;
 static time_t last_client_time;
@@ -444,7 +447,129 @@ static bool list_markers(int fd)
     return send_line(fd, "END");
 }
 
-static bool handle_line(struct client_state* client, const char* line)
+static const char* usbip_error_code(int result)
+{
+    switch (result)
+    {
+        case -EINVAL:
+            return "EINVAL";
+        case -ENOENT:
+            return "ENOENT";
+        case -ETIMEDOUT:
+            return "ETIMEDOUT";
+        case -EBUSY:
+            return "EBUSY";
+        case -ENODEV:
+            return "ENODEV";
+        default:
+            return "EIO";
+    }
+}
+
+static bool parse_usbip_arguments(char* line, const char* command, const char** host,
+                                  unsigned int* port, const char** busid)
+{
+    char* save = NULL;
+    char* token = strtok_r(line, " \t", &save);
+    if (token == NULL || strcmp(token, "USBIP") != 0)
+    {
+        return false;
+    }
+
+    token = strtok_r(NULL, " \t", &save);
+    if (token == NULL || strcmp(token, command) != 0)
+    {
+        return false;
+    }
+
+    token = strtok_r(NULL, " \t", &save);
+    if (token == NULL || !usbip_host_valid(token))
+    {
+        return false;
+    }
+
+    *host = token;
+
+    token = strtok_r(NULL, " \t", &save);
+    unsigned long parsed = 0;
+    const char* end = NULL;
+    if (token == NULL || !hiding_parse_uint(token, 10, 65535, &parsed, &end)
+        || *end != '\0' || !usbip_port_valid((unsigned int)parsed))
+    {
+        return false;
+    }
+
+    *port = (unsigned int)parsed;
+
+    token = strtok_r(NULL, " \t", &save);
+    if (token == NULL || !usbip_busid_valid(token))
+    {
+        return false;
+    }
+
+    *busid = token;
+
+    return strtok_r(NULL, " \t", &save) == NULL;
+}
+
+static bool handle_usbip_attach(struct client_state* client, char* line)
+{
+    const char* host = NULL;
+    const char* busid = NULL;
+    unsigned int port = 0;
+    if (!parse_usbip_arguments(line, "ATTACH", &host, &port, &busid))
+    {
+        return send_error(client, "EINVAL", "invalid USB/IP attach arguments");
+    }
+
+    char error[512] = {0};
+    int vhci_port = -1;
+    bool port_known = false;
+    int result = usbip_attach_device(usbip_sysfs_root, usbip_timeout_ms, host, port, busid,
+                                     &vhci_port, &port_known, error, sizeof(error));
+    if (result != 0)
+    {
+        return send_error(client, usbip_error_code(result),
+                          error[0] != '\0' ? error : "USB/IP attach failed");
+    }
+
+    char response[64];
+    int written = port_known
+        ? snprintf(response, sizeof(response), "OK %d", vhci_port)
+        : snprintf(response, sizeof(response), "OK unknown");
+    if (written < 0 || (size_t)written >= sizeof(response))
+    {
+        return send_error(client, "EIO", "could not format the vhci port");
+    }
+
+    fprintf(stderr, "dualsense-helper: attached USB/IP bus id %s on %s\n", busid,
+            port_known ? response + 3 : "an unknown vhci port");
+    return send_line(client->fd, response);
+}
+
+static bool handle_usbip_detach(struct client_state* client, char* line)
+{
+    const char* host = NULL;
+    const char* busid = NULL;
+    unsigned int port = 0;
+    if (!parse_usbip_arguments(line, "DETACH", &host, &port, &busid))
+    {
+        return send_error(client, "EINVAL", "invalid USB/IP detach arguments");
+    }
+
+    char error[512] = {0};
+    int result = usbip_detach_device(host, port, busid, usbip_timeout_ms, error, sizeof(error));
+    if (result != 0)
+    {
+        return send_error(client, usbip_error_code(result),
+                          error[0] != '\0' ? error : "USB/IP detach failed");
+    }
+
+    fprintf(stderr, "dualsense-helper: detached USB/IP bus id %s\n", busid);
+    return send_line(client->fd, "OK");
+}
+
+static bool handle_line(struct client_state* client, char* line)
 {
     if (line[0] == '\0')
     {
@@ -454,7 +579,8 @@ static bool handle_line(struct client_state* client, const char* line)
     if (strcmp(line, "HELLO 1") == 0)
     {
         char response[128];
-        int written = snprintf(response, sizeof(response), "OK 1 %s revoke=hidraw,evdev fallback=rebind",
+        int written = snprintf(response, sizeof(response),
+                               "OK 1 %s revoke=hidraw,evdev fallback=rebind usbip=1",
                                HIDING_HELPER_VERSION);
         return written > 0 && (size_t)written < sizeof(response) && send_line(client->fd, response);
     }
@@ -462,6 +588,21 @@ static bool handle_line(struct client_state* client, const char* line)
     if (strncmp(line, "HELLO", 5) == 0)
     {
         return send_error(client, "EPROTO", "unsupported protocol");
+    }
+
+    if (strncmp(line, "USBIP ATTACH ", 13) == 0)
+    {
+        return handle_usbip_attach(client, line);
+    }
+
+    if (strncmp(line, "USBIP DETACH ", 13) == 0)
+    {
+        return handle_usbip_detach(client, line);
+    }
+
+    if (strncmp(line, "USBIP", 5) == 0)
+    {
+        return send_error(client, "EINVAL", "unknown USB/IP command");
     }
 
     if (strncmp(line, "STATUS ", 7) == 0)
@@ -931,6 +1072,28 @@ int main(void)
     if (dev_root == NULL || dev_root[0] == '\0')
     {
         dev_root = "/dev";
+    }
+
+    usbip_sysfs_root = getenv("USBIP_SYSFS_ROOT");
+    if (usbip_sysfs_root == NULL || usbip_sysfs_root[0] == '\0')
+    {
+        usbip_sysfs_root = "/sys";
+    }
+
+    const char* timeout_text = getenv("USBIP_TIMEOUT_MS");
+    if (timeout_text != NULL && timeout_text[0] != '\0')
+    {
+        unsigned long parsed = 0;
+        const char* end = NULL;
+        if (hiding_parse_uint(timeout_text, 10, 120000, &parsed, &end) && *end == '\0')
+        {
+            if (parsed < 100)
+            {
+                parsed = 100;
+            }
+
+            usbip_timeout_ms = (int)parsed;
+        }
     }
 
     for (size_t i = 0; i < HIDING_MAX_CLIENTS; i++)

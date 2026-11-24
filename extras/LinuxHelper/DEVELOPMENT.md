@@ -227,6 +227,9 @@ Test-only environment variables:
 - `HIDING_SOCKET` — bind a socket directly instead of using systemd socket
   activation; intended for tests and direct helper runs
 - `HIDING_FORCE_REBIND` — force the rebind fallback and revoke all open handles
+- `USBIP_SYSFS_ROOT` — sysfs root used for the vhci module check (default `/sys`)
+- `USBIP_TIMEOUT_MS` — timeout for `usbip`/`modprobe` runs, clamped to
+  `100..120000` (default `20000`)
 
 ## CI and release expectations
 

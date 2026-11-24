@@ -21,4 +21,14 @@ enum usbip_port_lookup usbip_find_port(const char* output, const char* host,
                                        unsigned int port, const char* busid,
                                        int* vhci_port);
 
+int usbip_ensure_vhci(const char* sysfs_root, int timeout_ms,
+                      char* error, size_t error_size);
+
+int usbip_attach_device(const char* sysfs_root, int timeout_ms, const char* host,
+                        unsigned int port, const char* busid, int* vhci_port,
+                        bool* port_known, char* error, size_t error_size);
+
+int usbip_detach_device(const char* host, unsigned int port, const char* busid,
+                        int timeout_ms, char* error, size_t error_size);
+
 #endif
