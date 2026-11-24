@@ -53,6 +53,7 @@ def build_native_test(cc: str, output: Path) -> bool:
         SOURCE / "hiding_markers.c",
         SOURCE / "hiding_permissions.c",
         SOURCE / "hiding_protocol.c",
+        SOURCE / "usbip_attach.c",
     ]
     if not test_source.is_file() or any(not source.is_file() for source in sources):
         return False

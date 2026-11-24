@@ -1,4 +1,5 @@
 #include "hiding.h"
+#include "usbip_attach.h"
 
 #include <assert.h>
 #include <errno.h>
@@ -90,6 +91,77 @@ static bool has_node(const struct hiding_device* device, const char* path)
 
 int main(void)
 {
+    assert(usbip_host_valid("127.0.0.1"));
+    assert(usbip_host_valid("::1"));
+    assert(!usbip_host_valid("localhost"));
+    assert(!usbip_host_valid("0.0.0.0"));
+    assert(!usbip_host_valid("::"));
+    assert(!usbip_host_valid(""));
+    assert(!usbip_host_valid("127.0.0.1 "));
+    assert(!usbip_host_valid("10.0.0.1"));
+
+    assert(usbip_busid_valid("1-1"));
+    assert(usbip_busid_valid("12-3"));
+    assert(!usbip_busid_valid("1"));
+    assert(!usbip_busid_valid("1-"));
+    assert(!usbip_busid_valid("-1"));
+    assert(!usbip_busid_valid("1-1-1"));
+    assert(!usbip_busid_valid("1-1 "));
+    assert(!usbip_busid_valid("a-b"));
+    assert(!usbip_busid_valid("123456-1"));
+
+    assert(usbip_port_valid(1));
+    assert(usbip_port_valid(65535));
+    assert(!usbip_port_valid(0));
+    assert(!usbip_port_valid(65536));
+
+    int attach_port = -1;
+    assert(usbip_parse_attach_port("port 02 attached\n", &attach_port));
+    assert(attach_port == 2);
+    assert(usbip_parse_attach_port("Port 7 attached", &attach_port));
+    assert(attach_port == 7);
+    assert(!usbip_parse_attach_port("usbip: error: import device", &attach_port));
+
+    const char* port_output =
+        "Imported USB devices\n"
+        "====================\n"
+        "Port 00: <Port in Use> at Full Speed(12Mbps)\n"
+        "       Sony Corp. :DualSense Wireless Controller (054c:0ce6)\n"
+        "       1-1 -> usbip://127.0.0.1:3241/1-1\n"
+        "Port 01: <Port in Use> at Full Speed(12Mbps)\n"
+        "       2-1 -> usbip://127.0.0.1:3241/2-1\n"
+        "Port 02: <Port in Use> at Full Speed(12Mbps)\n"
+        "       3-1 -> usbip://127.0.0.1:3242/3-1\n";
+
+    int vhci_port = -1;
+    assert(usbip_find_port(port_output, "127.0.0.1", 3241, "1-1", &vhci_port)
+           == USBIP_PORT_FOUND);
+    assert(vhci_port == 0);
+    assert(usbip_find_port(port_output, "127.0.0.1", 3241, "2-1", &vhci_port)
+           == USBIP_PORT_FOUND);
+    assert(vhci_port == 1);
+    assert(usbip_find_port(port_output, "127.0.0.1", 3242, "1-1", &vhci_port)
+           == USBIP_PORT_BUSY);
+    assert(usbip_find_port(port_output, "10.0.0.2", 3241, "1-1", &vhci_port)
+           == USBIP_PORT_BUSY);
+    assert(usbip_find_port(port_output, "127.0.0.1", 3241, "9-9", &vhci_port)
+           == USBIP_PORT_NOT_FOUND);
+
+    const char* duplicate_output =
+        "Port 00: <Port in Use>\n"
+        "       1-1 -> usbip://127.0.0.1:3241/1-1\n"
+        "Port 01: <Port in Use>\n"
+        "       1-1 -> usbip://127.0.0.1:3241/1-1\n";
+    assert(usbip_find_port(duplicate_output, "127.0.0.1", 3241, "1-1", &vhci_port)
+           == USBIP_PORT_AMBIGUOUS);
+
+    const char* malformed_output =
+        "Imported USB devices\n"
+        "       1-1 -> not-a-usbip-url\n"
+        "       garbage\n";
+    assert(usbip_find_port(malformed_output, "127.0.0.1", 3241, "1-1", &vhci_port)
+           == USBIP_PORT_NOT_FOUND);
+
     assert(hiding_id_valid("d0:bc:c1:17:55:63"));
     assert(hiding_id_valid("abc_DEF-1.2"));
     assert(!hiding_id_valid(""));
