@@ -1,0 +1,15 @@
+[Unit]
+Description=DualSense Client Linux helper
+Requires=dualsense-helper.socket
+After=dualsense-helper.socket
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/dualsenseclient/dualsense-helper
+ExecStopPost=/usr/libexec/dualsenseclient/hiding-cleanup
+Restart=on-failure
+NoNewPrivileges=yes
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+[Install]
+WantedBy=multi-user.target

@@ -1,8 +1,9 @@
-# Linux Controller Hiding Helper
+# Linux Helper
 
-This archive is the optional Linux controller-hiding backend for DualSense Client.
-It is separate from the app archive so the app can be updated without reinstalling
-the privileged helper.
+This archive is the optional Linux helper for DualSense Client. It provides
+controller hiding and, from this version on, the privileged VHCI attachment used
+by virtual controller emulation. It is separate from the app archive so the app
+can be updated without reinstalling the privileged helper.
 
 ## Install
 
@@ -11,8 +12,8 @@ the privileged helper.
    AppImage:
 
    ```bash
-   tar -xzf DualSenseClient-linux-hiding.tar.gz
-   sudo ./DualSenseClient-linux-hiding/install-dualsense-hiding.sh \
+   tar -xzf DualSenseClient-linux-helper.tar.gz
+   sudo ./DualSenseClient-linux-helper/install-dualsense-helper.sh \
      --app-path /path/to/DualSenseClient.AppImage
    ```
 
@@ -54,7 +55,7 @@ does not include that file.
 ## Uninstall
 
 ```bash
-sudo ./DualSenseClient-linux-hiding/uninstall-dualsense-hiding.sh
+sudo ./DualSenseClient-linux-helper/uninstall-dualsense-helper.sh
 ```
 
 See `docs/guides/controller-hiding.md` in the DualSense Client source tree for

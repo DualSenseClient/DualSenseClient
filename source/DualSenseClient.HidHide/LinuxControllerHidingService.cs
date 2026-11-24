@@ -4,7 +4,7 @@ namespace DualSenseClient.HidHide;
 
 /// <summary>
 /// Linux implementation of <see cref="IControllerHidingService"/> backed by the
-/// <c>dualsense-hiding-helper</c> daemon.
+/// <c>dualsense-helper</c> daemon.
 /// </summary>
 /// <remarks>
 /// The app must run with the effective GID of the <c>dualsenseclient</c> group so it can

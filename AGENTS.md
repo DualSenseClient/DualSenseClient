@@ -98,7 +98,7 @@ On Linux/macOS, set the same variables inline, e.g. `DUALSENSE_HARDWARE=1 dotnet
 | `source/DualSenseClient.Logging`            | Custom logging infrastructure and sink implementations                                                                                             |
 | `source/DualSenseClient.HidHide`            | Windows HidHide driver integration and the Linux hiding client protocol/service                                                                    |
 | `extras/`                                   | Optional standalone projects outside the .NET solution                                                                                             |
-| `extras/HidHideLinux`                       | Standalone native Linux hiding helper: C sources, udev/systemd assets, scripts, and tests                                                          |
+| `extras/LinuxHelper`                       | Standalone native Linux hiding helper: C sources, udev/systemd assets, scripts, and tests                                                          |
 | `tests/DualSenseClient.Tests`               | NUnit tests, one folder per tested source area, plus emulation conformance/integration suites                                                      |
 | `scripts/`                                  | Lint, localization, native-library, Linux hiding build/glibc checks, changelog, and translation-progress tooling                                   |
 | `docs/`                                     | Zensical documentation sources; `site/` is generated and gitignored                                                                                |
@@ -145,7 +145,7 @@ The root `.editorconfig` is authoritative; the main rules are:
 
 - NUnit 5 and constraint-based assertions (`Assert.That(...)`).
 - Put tests in the folder matching the source area (`tests/DualSenseClient.Tests/<Area>/`); name files `{ClassName}Tests.cs`.
-- Native/shell/root tests for the Linux hiding helper live in `extras/HidHideLinux/tests/`. Build with `python scripts/build_linux_hiding.py --tests` and run `bash extras/HidHideLinux/tests/test_linux_hiding.sh`. See `extras/HidHideLinux/DEVELOPMENT.md` for the full contributor workflow.
+- Native/shell/root tests for the Linux hiding helper live in `extras/LinuxHelper/tests/`. Build with `python scripts/build_linux_helper.py --tests` and run `bash extras/LinuxHelper/tests/test_linux_helper.sh`. See `extras/LinuxHelper/DEVELOPMENT.md` for the full contributor workflow.
 - Use `MethodName_Scenario_ExpectedResult` names when clarity benefits. Prefer small fakes/hand-written test doubles already present under `Emulation/TestSupport/`, `Controllers/TouchpadMouse/RecordingMouseInjector.cs`, etc.
 - Cover public behavior, edge cases (null/empty/boundary/invalid JSON), error and fallback paths, disposal, and thread safety where relevant.
 - File-based tests: create a unique directory under `Path.GetTempPath()` and delete it recursively in `[TearDown]`, tolerating cleanup failures.

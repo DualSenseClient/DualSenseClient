@@ -155,7 +155,7 @@ int main(void)
     assert(!hiding_parse_command("ERR EACCES denied", error, sizeof(error)));
     assert(strstr(error, "EACCES") != NULL);
 
-    char temp[] = "/tmp/dualsense-hiding-native-XXXXXX";
+    char temp[] = "/tmp/dualsense-helper-native-XXXXXX";
     char* root = mkdtemp(temp);
     assert(root != NULL);
 

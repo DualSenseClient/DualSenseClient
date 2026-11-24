@@ -14,7 +14,7 @@ int main(int argc, char** argv)
         && errno != ENOTSUP
         && errno != ENOENT)
     {
-        perror("dualsense-hiding-acl-fix");
+        perror("dualsense-acl-fix");
         return 1;
     }
 

@@ -19,8 +19,8 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-LINUX = ROOT / "extras" / "HidHideLinux"
-BUILD_SCRIPT = ROOT / "scripts" / "build_linux_hiding.py"
+LINUX = ROOT / "extras" / "LinuxHelper"
+BUILD_SCRIPT = ROOT / "scripts" / "build_linux_helper.py"
 RULE_TEMPLATE = LINUX / "assets" / "72-dualsense-hiding.rules"
 ACL_RULE_TEMPLATE = LINUX / "assets" / "74-dualsense-hiding-acl.rules"
 GROUP_NAME = "dualsenseclient"
@@ -175,11 +175,11 @@ def main() -> int:
             )
     print(f"controller {uniq} ({hidraw_name}), {len(nodes)} node(s)")
 
-    build_dir = Path(tempfile.mkdtemp(prefix="dualsense-hiding-integration-"))
+    build_dir = Path(tempfile.mkdtemp(prefix="dualsense-helper-integration-"))
     run([sys.executable, str(BUILD_SCRIPT), "--output", str(build_dir / "build")])
-    helper = build_dir / "build" / "dualsense-hiding-helper"
+    helper = build_dir / "build" / "dualsense-helper"
     udev_check = build_dir / "build" / "udev-check.sh"
-    acl_fix = build_dir / "build" / "dualsense-hiding-acl-fix"
+    acl_fix = build_dir / "build" / "dualsense-acl-fix"
 
     run_dir = Path("/run/dualsenseclient")
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -219,7 +219,7 @@ def main() -> int:
     acl_rule_text = acl_rule_text.replace(
         "/usr/libexec/dualsenseclient/udev-check", str(udev_check)
     ).replace(
-        "/usr/libexec/dualsenseclient/dualsense-hiding-acl-fix", str(acl_fix)
+        "/usr/libexec/dualsenseclient/dualsense-acl-fix", str(acl_fix)
     )
     TEST_ACL_RULE.write_text(acl_rule_text, encoding="utf-8")
     run(["udevadm", "control", "--reload-rules"])

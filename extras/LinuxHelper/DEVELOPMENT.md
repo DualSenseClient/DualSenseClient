@@ -1,18 +1,18 @@
-# Linux Hiding Helper Development
+# Linux Helper Development
 
-This guide is for contributors working on the standalone Linux hiding helper.
+This guide is for contributors working on the standalone Linux helper.
 For installing a released helper, see [`README.md`](README.md).
 
 The helper is a native C program with systemd, udev, and shell integration. It
 runs as root, while the DualSense Client GUI stays unprivileged. The app talks
 to the helper over a Unix socket; the helper changes hidraw/input node
 permissions and restores the original owner, group, mode, and ACL when hiding
-ends.
+ends, and attaches virtual controllers through USB/IP.
 
 ## Project layout
 
 ```text
-extras/HidHideLinux/
+extras/LinuxHelper/
 ├── source/      # C helper, launcher, protocol, device, marker, permission code
 ├── assets/      # udev rules and systemd socket/service units
 ├── scripts/     # install, uninstall, udev-check, and crash cleanup scripts
@@ -20,7 +20,7 @@ extras/HidHideLinux/
 └── README.md    # release and installation documentation
 ```
 
-The build script lives at `scripts/build_linux_hiding.py` in the repository
+The build script lives at `scripts/build_linux_helper.py` in the repository
 root. It assembles a flat release directory: the installer expects all binaries,
 assets, and scripts in the same directory.
 
@@ -40,8 +40,8 @@ controller. They can hold the hidraw handles and distort the result.
 ## Build
 
 ```bash
-uv run python scripts/build_linux_hiding.py \
-  --output /tmp/opencode/dualsenseclient-hiding-build \
+uv run python scripts/build_linux_helper.py \
+  --output /tmp/opencode/dualsenseclient-linux-helper-build \
   --tests
 ```
 
@@ -50,13 +50,13 @@ release asset.
 
 The output contains:
 
-- `dualsense-hiding-helper`
-- `dualsense-hiding-launch`
-- `dualsense-hiding-acl-fix`
+- `dualsense-helper`
+- `dualsense-launch`
+- `dualsense-acl-fix`
 - `test_native` when `--tests` is used
 - `LICENSE`, `README.md`, the udev/systemd assets, and the shell scripts
 
-Do not run the installer from `extras/HidHideLinux/scripts/`. It expects the
+Do not run the installer from `extras/LinuxHelper/scripts/`. It expects the
 flat build output, not the repository layout.
 
 ## Non-root test gate
@@ -64,7 +64,7 @@ flat build output, not the repository layout.
 Run this before every commit:
 
 ```bash
-bash extras/HidHideLinux/tests/test_linux_hiding.sh
+bash extras/LinuxHelper/tests/test_linux_helper.sh
 ```
 
 The gate builds into a temporary directory and checks:
@@ -86,7 +86,7 @@ it exits.
 
 `tests/test_native.c` covers the pure and filesystem-level pieces that do not
 need a real controller. The shell gate builds and runs it through
-`scripts/build_linux_hiding.py --tests`.
+`scripts/build_linux_helper.py --tests`.
 
 When changing protocol parsing, marker files, device discovery, or permission
 snapshots, add or update a case in `tests/test_native.c` and run the gate.
@@ -97,7 +97,7 @@ The root test is opt-in and uses a real controller:
 
 ```bash
 sudo env "PATH=$PATH" DUALSENSE_HIDING_INTEGRATION=1 \
-  uv run python extras/HidHideLinux/tests/test_linux_hiding_integration.py
+  uv run python extras/LinuxHelper/tests/test_linux_helper_integration.py
 ```
 
 It verifies:
@@ -138,10 +138,10 @@ dotnet publish source/DualSenseClient.GUI/DualSenseClient.GUI.csproj \
 Build the helper, then install it with the app path:
 
 ```bash
-uv run python scripts/build_linux_hiding.py \
-  --output /tmp/opencode/dualsenseclient-hiding-build
+uv run python scripts/build_linux_helper.py \
+  --output /tmp/opencode/dualsenseclient-linux-helper-build
 
-sudo /tmp/opencode/dualsenseclient-hiding-build/install-dualsense-hiding.sh \
+sudo /tmp/opencode/dualsenseclient-linux-helper-build/install-dualsense-helper.sh \
   --app-path "$HOME/.local/opt/dualsenseclient/DualSenseClient"
 ```
 
@@ -171,17 +171,17 @@ Also test hotplug and fail-open behavior:
 Uninstall when finished:
 
 ```bash
-sudo /tmp/opencode/dualsenseclient-hiding-build/uninstall-dualsense-hiding.sh
+sudo /tmp/opencode/dualsenseclient-linux-helper-build/uninstall-dualsense-helper.sh
 ```
 
 ## How the pieces fit together
 
 - The GUI's `LinuxControllerHidingService` resolves the controller ID from the
-  hidraw `HID_UNIQ` value and connects to `/run/dualsenseclient/hiding.sock`.
+  hidraw `HID_UNIQ` value and connects to `/run/dualsenseclient/helper.sock`.
 - The line protocol is `HELLO 1`, `HIDE <id>`, `UNHIDE <id>`, and
   `STATUS <id>`. Success responses are `OK ...`; status responses are
   `HIDDEN` or `VISIBLE`; failures are `ERR <message>`.
-- `dualsense-hiding.socket` is a root-owned socket in the `dualsenseclient`
+- `dualsense-helper.socket` is a root-owned socket in the `dualsenseclient`
   group, mode `0660`. systemd activates the helper service on first connection.
 - The helper snapshots each node's owner, group, mode, and ACL in
   `/run/dualsenseclient/hidden/<id>`. It hides every matching HID transport,
@@ -190,7 +190,7 @@ sudo /tmp/opencode/dualsenseclient-hiding-build/uninstall-dualsense-hiding.sh
 - The 72 udev rule only applies the hidden group/mode when the marker exists,
   preventing queued udev events from re-hiding a node after unhide. The 74 rule
   removes the seat's `uaccess` ACL.
-- `dualsense-hiding-launch` is a setgid `root:dualsenseclient` launcher. It
+- `dualsense-launch` is a setgid `root:dualsenseclient` launcher. It
   reads the fixed target from `/etc/dualsenseclient/app-path` and starts the
   GUI with the hiding group without giving the GUI root privileges.
 - `hiding-cleanup.sh` is the crash fallback. systemd runs it as
@@ -202,9 +202,9 @@ sudo /tmp/opencode/dualsenseclient-hiding-build/uninstall-dualsense-hiding.sh
 Useful commands on an installed system:
 
 ```bash
-systemctl status dualsense-hiding.socket
-systemctl status dualsense-hiding.service
-journalctl -u dualsense-hiding.service -b
+systemctl status dualsense-helper.socket
+systemctl status dualsense-helper.service
+journalctl -u dualsense-helper.service -b
 udevadm monitor --udev --property
 ls -l /run/dualsenseclient/hidden/
 getfacl -p /dev/hidrawN
@@ -214,7 +214,7 @@ If a crash leaves markers behind, stop the service and run the installed
 cleanup script:
 
 ```bash
-sudo systemctl stop dualsense-hiding.service
+sudo systemctl stop dualsense-helper.service
 sudo /usr/libexec/dualsenseclient/hiding-cleanup
 ```
 
@@ -234,18 +234,18 @@ The Linux job in `.github/workflows/build_job.yml` builds the helper, runs the
 non-root test gate, checks the glibc baseline, and uploads the flat release
 archive.
 
-- Keep the release archive flat. `scripts/build_linux_hiding.py` copies
+- Keep the release archive flat. `scripts/build_linux_helper.py` copies
   `assets/` and `scripts/` files into the output root, and the installer
   expects that layout.
 - Do not raise the glibc requirement above 2.35. The release targets Ubuntu
-  22.04 and newer; `scripts/check_linux_hiding_glibc.py` enforces the limit.
+  22.04 and newer; `scripts/check_linux_helper_glibc.py` enforces the limit.
 - The helper is built with `-std=c11 -D_GNU_SOURCE -O2 -Wall -Wextra -Werror`.
   Treat new warnings as failures.
 - Do not commit build output, the release archive, or generated documentation.
 
 ## Before opening a pull request
 
-- Run `bash extras/HidHideLinux/tests/test_linux_hiding.sh`.
+- Run `bash extras/LinuxHelper/tests/test_linux_helper.sh`.
 - Run the root integration test when changing permissions, revocation, device
   discovery, marker handling, or service lifecycle.
 - Add or update native tests for parser, marker, device, and snapshot changes.

@@ -18,7 +18,7 @@ internal sealed class LinuxHidingOptions
     /// <summary>
     /// Unix socket exposed by the hiding helper.
     /// </summary>
-    public string SocketPath { get; init; } = "/run/dualsenseclient/hiding.sock";
+    public string SocketPath { get; init; } = "/run/dualsenseclient/helper.sock";
 
     /// <summary>
     /// Group that owns hidden device nodes and the helper socket.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Linux hiding native helper and assemble its installable output."""
+"""Build the Linux helper and assemble its installable output."""
 
 import argparse
 import shutil
@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-LINUX = REPO_ROOT / "extras" / "HidHideLinux"
+LINUX = REPO_ROOT / "extras" / "LinuxHelper"
 SOURCE = LINUX / "source"
 ASSETS = LINUX / "assets"
 SCRIPTS = LINUX / "scripts"
@@ -24,10 +24,10 @@ PACKAGED_FILES = (
     SCRIPTS / "hiding-cleanup.sh",
     ASSETS / "72-dualsense-hiding.rules",
     ASSETS / "74-dualsense-hiding-acl.rules",
-    ASSETS / "dualsense-hiding.socket",
-    ASSETS / "dualsense-hiding.service",
-    SCRIPTS / "install-dualsense-hiding.sh",
-    SCRIPTS / "uninstall-dualsense-hiding.sh",
+    ASSETS / "dualsense-helper.socket",
+    ASSETS / "dualsense-helper.service",
+    SCRIPTS / "install-dualsense-helper.sh",
+    SCRIPTS / "uninstall-dualsense-helper.sh",
 )
 
 
@@ -39,7 +39,7 @@ def build_launcher(cc: str, output: Path) -> None:
             *CC_FLAGS,
             str(SOURCE / "launch.c"),
             "-o",
-            str(output / "dualsense-hiding-launch"),
+            str(output / "dualsense-launch"),
         ],
         check=True,
     )
@@ -92,7 +92,7 @@ def build_helper(cc: str, output: Path) -> bool:
             *CC_FLAGS,
             *sources,
             "-o",
-            str(output / "dualsense-hiding-helper"),
+            str(output / "dualsense-helper"),
         ],
         check=True,
     )
@@ -111,7 +111,7 @@ def build_acl_fix(cc: str, output: Path) -> bool:
             *CC_FLAGS,
             str(source),
             "-o",
-            str(output / "dualsense-hiding-acl-fix"),
+            str(output / "dualsense-acl-fix"),
         ],
         check=True,
     )
@@ -119,10 +119,16 @@ def build_acl_fix(cc: str, output: Path) -> bool:
 
 
 def copy_assets(output: Path) -> None:
-    """Copy assets, scripts, and documentation that exist."""
+    """Copy assets, scripts, and documentation into the output directory."""
+    missing = [path for path in PACKAGED_FILES if not path.is_file()]
+    if missing:
+        raise RuntimeError(
+            "missing packaged files:\n"
+            + "\n".join(f"  {path}" for path in missing)
+        )
+
     for path in PACKAGED_FILES:
-        if path.is_file():
-            shutil.copy2(path, output / path.name)
+        shutil.copy2(path, output / path.name)
 
 
 def main() -> int:
@@ -131,7 +137,7 @@ def main() -> int:
     parser.add_argument(
         "--output",
         type=Path,
-        default=Path(tempfile.gettempdir()) / "dualsenseclient-hiding-build",
+        default=Path(tempfile.gettempdir()) / "dualsenseclient-linux-helper-build",
         help="Output directory (default: system temp directory)",
     )
     parser.add_argument(
@@ -154,7 +160,11 @@ def main() -> int:
     build_acl_fix(cc, output)
     if args.tests:
         build_native_test(cc, output)
-    copy_assets(output)
+    try:
+        copy_assets(output)
+    except RuntimeError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
 
     print(output)
     return 0

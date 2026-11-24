@@ -3,7 +3,7 @@
 # Re-check the marker inside RUN because a queued hide event can execute after
 # an unhide has already cleared it.
 ACTION=="add|change", SUBSYSTEM=="hidraw", KERNELS=="????:054C:*", \
-  RUN+="/bin/sh -c '/usr/libexec/dualsenseclient/udev-check %p && /usr/libexec/dualsenseclient/dualsense-hiding-acl-fix %E{DEVNAME}'"
+  RUN+="/bin/sh -c '/usr/libexec/dualsenseclient/udev-check %p && /usr/libexec/dualsenseclient/dualsense-acl-fix %E{DEVNAME}'"
 
 ACTION=="add|change", SUBSYSTEM=="input", KERNEL=="event*|js*|mouse*", KERNELS=="????:054C:*", \
-  RUN+="/bin/sh -c '/usr/libexec/dualsenseclient/udev-check %p && /usr/libexec/dualsenseclient/dualsense-hiding-acl-fix %E{DEVNAME}'"
+  RUN+="/bin/sh -c '/usr/libexec/dualsenseclient/udev-check %p && /usr/libexec/dualsenseclient/dualsense-acl-fix %E{DEVNAME}'"

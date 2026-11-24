@@ -262,7 +262,7 @@ static void restore_hidden_device(const char* id, const struct hiding_snapshot* 
 
     if (result != 0)
     {
-        fprintf(stderr, "dualsense-hiding-helper: could not find %s for restore: %s\n", id,
+        fprintf(stderr, "dualsense-helper: could not find %s for restore: %s\n", id,
                 strerror(-result));
         return;
     }
@@ -272,7 +272,7 @@ static void restore_hidden_device(const char* id, const struct hiding_snapshot* 
     {
         if (hiding_collect_nodes(dev_root, sysfs_root, &scratch_devices[i]) != 0)
         {
-            fprintf(stderr, "dualsense-hiding-helper: could not enumerate %s nodes for restore\n",
+            fprintf(stderr, "dualsense-helper: could not enumerate %s nodes for restore\n",
                     id);
             failed = true;
             continue;
@@ -282,7 +282,7 @@ static void restore_hidden_device(const char* id, const struct hiding_snapshot* 
         int restore_result = hiding_restore_permissions(saved, &scratch_devices[i]);
         if (restore_result != 0)
         {
-            fprintf(stderr, "dualsense-hiding-helper: could not restore %s: %s\n", id,
+            fprintf(stderr, "dualsense-helper: could not restore %s: %s\n", id,
                     strerror(-restore_result));
             failed = true;
         }
@@ -297,7 +297,7 @@ static void restore_hidden_device(const char* id, const struct hiding_snapshot* 
     // and re-applies the hidden group.
     if (hiding_marker_clear(run_dir, id) != 0)
     {
-        fprintf(stderr, "dualsense-hiding-helper: could not clear marker for %s\n", id);
+        fprintf(stderr, "dualsense-helper: could not clear marker for %s\n", id);
         return;
     }
 
@@ -305,7 +305,7 @@ static void restore_hidden_device(const char* id, const struct hiding_snapshot* 
     {
         if (hiding_trigger_udev(&scratch_devices[i]) != 0)
         {
-            fprintf(stderr, "dualsense-hiding-helper: could not trigger udev for %s after restore\n",
+            fprintf(stderr, "dualsense-helper: could not trigger udev for %s after restore\n",
                     id);
         }
     }
@@ -596,7 +596,7 @@ static bool handle_line(struct client_state* client, const char* line)
 
             if (needs_rebind)
             {
-                fprintf(stderr, "dualsense-hiding-helper: rebinding %s to revoke existing handles\n",
+                fprintf(stderr, "dualsense-helper: rebinding %s to revoke existing handles\n",
                         id);
                 if (hiding_rebind_driver(device) != 0)
                 {
@@ -607,7 +607,7 @@ static bool handle_line(struct client_state* client, const char* line)
             }
         }
 
-        fprintf(stderr, "dualsense-hiding-helper: hid %s\n", id);
+        fprintf(stderr, "dualsense-helper: hid %s\n", id);
         return send_line(client->fd, "OK");
     }
 
@@ -620,7 +620,7 @@ static bool handle_line(struct client_state* client, const char* line)
         }
 
         remove_client_hidden(client, id);
-        fprintf(stderr, "dualsense-hiding-helper: unhid %s\n", id);
+        fprintf(stderr, "dualsense-helper: unhid %s\n", id);
         return send_line(client->fd, "OK");
     }
 
@@ -726,7 +726,7 @@ static void accept_client(int listener)
         send_timeout.tv_usec = 0;
         if (setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &send_timeout, sizeof(send_timeout)) != 0)
         {
-            perror("dualsense-hiding-helper: setsockopt(SO_SNDTIMEO)");
+            perror("dualsense-helper: setsockopt(SO_SNDTIMEO)");
             close(fd);
             return;
         }
@@ -774,7 +774,7 @@ static int create_listener(void)
     const char* socket_path = getenv("HIDING_SOCKET");
     if (socket_path == NULL || socket_path[0] == '\0')
     {
-        fprintf(stderr, "dualsense-hiding-helper: socket activation did not provide fd 3; "
+        fprintf(stderr, "dualsense-helper: socket activation did not provide fd 3; "
                 "set HIDING_SOCKET only when running the helper directly\n");
         errno = EINVAL;
         return -1;
@@ -943,7 +943,7 @@ int main(void)
     int listener = create_listener();
     if (listener < 0)
     {
-        fprintf(stderr, "dualsense-hiding-helper: could not create socket: %s\n", strerror(errno));
+        fprintf(stderr, "dualsense-helper: could not create socket: %s\n", strerror(errno));
         return 1;
     }
 

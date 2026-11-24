@@ -1,8 +1,8 @@
 [Unit]
-Description=DualSense Client controller hiding socket
+Description=DualSense Client Linux helper socket
 
 [Socket]
-ListenStream=/run/dualsenseclient/hiding.sock
+ListenStream=/run/dualsenseclient/helper.sock
 SocketMode=0660
 SocketUser=root
 SocketGroup=dualsenseclient

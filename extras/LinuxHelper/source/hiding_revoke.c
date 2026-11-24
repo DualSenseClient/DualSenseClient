@@ -236,7 +236,7 @@ int hiding_revoke_handles(const struct hiding_device* device, pid_t allowed_pid,
     closedir(processes);
     if (*needs_rebind)
     {
-        fprintf(stderr, "dualsense-hiding-helper: some controller handles need the rebind fallback\n");
+        fprintf(stderr, "dualsense-helper: some controller handles need the rebind fallback\n");
     }
 
     return 0;
@@ -284,7 +284,7 @@ int hiding_rebind_driver(const struct hiding_device* device)
     int result = write_driver_command(unbind, device->device_name);
     if (result != 0)
     {
-        fprintf(stderr, "dualsense-hiding-helper: unbind %s failed: %s\n",
+        fprintf(stderr, "dualsense-helper: unbind %s failed: %s\n",
                 device->device_name, strerror(-result));
         return result;
     }
@@ -299,7 +299,7 @@ int hiding_rebind_driver(const struct hiding_device* device)
         }
     }
 
-    fprintf(stderr, "dualsense-hiding-helper: bind %s failed after retries: %s\n",
+    fprintf(stderr, "dualsense-helper: bind %s failed after retries: %s\n",
             device->device_name, strerror(-result));
     return result;
 }

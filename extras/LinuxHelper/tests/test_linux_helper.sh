@@ -3,11 +3,11 @@ set -u
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 cd "$ROOT" || exit 1
-PROJECT="$ROOT/extras/HidHideLinux"
+PROJECT="$ROOT/extras/LinuxHelper"
 SCRIPT="$PROJECT/scripts/udev-check.sh"
-BUILD="$ROOT/scripts/build_linux_hiding.py"
-CHECK="$ROOT/scripts/check_linux_hiding_glibc.py"
-TMP=$(mktemp -d "${TMPDIR:-/tmp}/dualsense-hiding-test.XXXXXX")
+BUILD="$ROOT/scripts/build_linux_helper.py"
+CHECK="$ROOT/scripts/check_linux_helper_glibc.py"
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/dualsense-helper-test.XXXXXX")
 HELPER_PID=
 cleanup()
 {
@@ -120,32 +120,32 @@ grep -q 'TAG-="uaccess"' "$ASSETS/72-dualsense-hiding.rules" \
     || fail "udev rule is missing the uaccess removal"
 grep -q 'PROGRAM=.*udev-check' "$ASSETS/72-dualsense-hiding.rules" \
     || fail "udev rule is missing the marker check"
-grep -q 'ExecStopPost=.*hiding-cleanup' "$ASSETS/dualsense-hiding.service" \
+grep -q 'ExecStopPost=.*hiding-cleanup' "$ASSETS/dualsense-helper.service" \
     || fail "service is missing the cleanup hook"
-grep -q 'dualsense-hiding-acl-fix' "$ASSETS/74-dualsense-hiding-acl.rules" \
+grep -q 'dualsense-acl-fix' "$ASSETS/74-dualsense-hiding-acl.rules" \
     || fail "post-udev ACL rule is missing the ACL fixer"
 
 if command -v systemd-analyze >/dev/null 2>&1; then
     systemd-analyze verify \
-        "$ASSETS/dualsense-hiding.socket" \
-        "$ASSETS/dualsense-hiding.service" >/dev/null 2>&1 || true
+        "$ASSETS/dualsense-helper.socket" \
+        "$ASSETS/dualsense-helper.service" >/dev/null 2>&1 || true
 fi
 
 OUT="$TMP/build"
 assert_ok 0 run_python "$BUILD" --output "$OUT" --tests
 
-for asset in 72-dualsense-hiding.rules 74-dualsense-hiding-acl.rules dualsense-hiding.socket \
-             dualsense-hiding.service hiding-cleanup.sh install-dualsense-hiding.sh \
-             uninstall-dualsense-hiding.sh dualsense-hiding-acl-fix; do
+for asset in 72-dualsense-hiding.rules 74-dualsense-hiding-acl.rules dualsense-helper.socket \
+             dualsense-helper.service hiding-cleanup.sh install-dualsense-helper.sh \
+             uninstall-dualsense-helper.sh dualsense-acl-fix; do
     if [ ! -f "$OUT/$asset" ]; then
         fail "build output is missing $asset"
     fi
 done
 
 assert_ok 0 run_python "$CHECK" \
-    "$OUT/dualsense-hiding-helper" "$OUT/dualsense-hiding-launch" "$OUT/dualsense-hiding-acl-fix"
+    "$OUT/dualsense-helper" "$OUT/dualsense-launch" "$OUT/dualsense-acl-fix"
 
-LAUNCH="$OUT/dualsense-hiding-launch"
+LAUNCH="$OUT/dualsense-launch"
 if [ ! -x "$LAUNCH" ]; then
     fail "missing executable launcher at $LAUNCH"
 fi
@@ -158,7 +158,7 @@ else
     fail "missing native test binary at $OUT/test_native"
 fi
 
-HELPER="$OUT/dualsense-hiding-helper"
+HELPER="$OUT/dualsense-helper"
 if [ ! -x "$HELPER" ]; then
     fail "missing helper at $HELPER"
 fi

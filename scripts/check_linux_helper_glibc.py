@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reject hiding-helper binaries that require a newer glibc than Ubuntu 22.04."""
+"""Reject Linux helper binaries that require a newer glibc than Ubuntu 22.04."""
 
 import re
 import subprocess
@@ -52,7 +52,7 @@ def main(arguments: list[str]) -> int:
 
     if failed:
         print(
-            f"ERROR: hiding binaries must not require GLIBC newer than "
+            f"ERROR: Linux helper binaries must not require GLIBC newer than "
             f"{MAX_VERSION[0]}.{MAX_VERSION[1]}",
             file=sys.stderr,
         )
