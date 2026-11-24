@@ -44,7 +44,7 @@ Audio played by other applications can also be forwarded to the controller's spe
 
 ## Microphone
 
-A virtual DualSense or DualShock 4 can also expose the physical controller's microphone to the PC, so games and voice-chat applications can record from the virtual controller like any other microphone. This requires the physical controller to be connected over **Bluetooth** — over USB the controller's own audio device already provides the microphone. Virtual controller emulation is currently Windows-only.
+A virtual DualSense or DualShock 4 can also expose the physical controller's microphone to the PC, so games and voice-chat applications can record from the virtual controller like any other microphone. This requires the physical controller to be connected over **Bluetooth** — over USB the controller's own audio device already provides the microphone. On Linux, virtual controller emulation requires the Linux helper and the `usbip` package.
 
 | Virtual controller | Microphone format |
 | ------------------ | ----------------- |

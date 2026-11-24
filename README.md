@@ -30,7 +30,7 @@ DualSense Client
 
 ## Overview
 
-**DualSense Client** is an open-source management tool for the **PlayStation 5 DualSense Controller** on Windows and Linux. It provides lightbar and LED control, profile management, real-time input monitoring, rumble and adaptive trigger output, and audio playback to the controller's speaker and haptics. It can also create virtual controllers (Xbox 360, DualShock 4, or DualSense; Windows only for now) through its built-in emulation engine, and hide physical controllers from other applications via HidHide (Windows only). Built with .NET 10 and Avalonia, it connects over USB, Bluetooth, or a DS5Dongle USB bridge through HIDAPI with no drivers required.
+**DualSense Client** is an open-source management tool for the **PlayStation 5 DualSense Controller** on Windows and Linux. It provides lightbar and LED control, profile management, real-time input monitoring, rumble and adaptive trigger output, and audio playback to the controller's speaker and haptics. It can also create virtual controllers (Xbox 360, DualShock 4, or DualSense) through its built-in emulation engine on Windows and Linux, and hide physical controllers from other applications via HidHide on Windows or the Linux helper on Linux. Built with .NET 10 and Avalonia, it connects over USB, Bluetooth, or a DS5Dongle USB bridge through HIDAPI with no drivers required.
 
 ## Supported Controllers
 
@@ -107,11 +107,11 @@ See the [DS5Dongle Bridge guide](https://dualsenseclient.github.io/DualSenseClie
 ### Virtual Controller Emulation
 
 - Create a virtual **Xbox 360**, **DualShock 4**, or **DualSense** (Standard or Edge) controller that mirrors the physical controller's input, with rumble, lightbar, and trigger feedback forwarded back
-- Per-controller emulation settings applied on connection, adjustable from the **Emulation** page or the tray menu (currently Windows-only)
+- Per-controller emulation settings applied on connection, adjustable from the **Emulation** page or the tray menu
 - DualSense output exposes haptics, adaptive triggers, and audio interfaces to the host; host audio can be forwarded to the physical controller's speaker or headset with volume and haptic-strength controls
 - Choose the forwarded audio source: virtual controller audio, system-output loopback, or a specific application (Windows 11; Linux system output and application capture use PipeWire)
 - Use the DualSense touchpad as a Windows mouse (pointer, tap-to-click, two-finger right-click and scrolling)
-- Powered by the built-in **Emulation** engine, which only requires the USB/IP driver on the host system
+- Powered by the built-in **Emulation** engine, which requires the USB/IP driver on the host system and, on Linux, the Linux helper
 
 ### Controller Hiding
 
@@ -129,9 +129,9 @@ See the [DS5Dongle Bridge guide](https://dualsenseclient.github.io/DualSenseClie
 - **PlayStation 5 DualSense controller** (wired USB, Bluetooth, or DS5Dongle USB bridge)
 - **DS5Dongle** (optional) — USB Bluetooth bridge; use the latest official firmware, no extra driver required
 - **HidHide** (optional, Windows only) — driver for hiding physical controllers from other applications; see [nefarius/HidHide](https://github.com/nefarius/HidHide)
-- **USB/IP** (optional, virtual controller emulation only; currently Windows-only) — the built-in emulation engine attaches virtual devices through it:
+- **USB/IP** (optional, virtual controller emulation only) — the built-in emulation engine attaches virtual devices through it:
     - Windows: [usbip-win2](https://github.com/vadimgrn/usbip-win2)
-    - Linux: support is not enabled yet; install `usbip` once it is (Arch: `sudo pacman -S usbip`; Ubuntu/Debian: `sudo apt install linux-tools-generic`)
+    - Linux: the Linux helper plus the `usbip` package (Arch: `sudo pacman -S usbip`; Ubuntu/Debian: `sudo apt install linux-tools-generic`)
 
 ### Installation
 
@@ -185,8 +185,8 @@ Requires the .NET 10 SDK. Releases are produced automatically by CI for Windows 
 - **Bluetooth connection issues**: Restart the Bluetooth service or pair the controller again through your system settings
 - **DS5Dongle issues**: Pair the controller to the bridge, update the bridge firmware from the [official repository](https://github.com/DualSenseClient/DS5Dongle), and use **Reconnect USB** after USB-descriptor changes. If the link signal stays at `0`, turn the controller on and enable **Auto-refresh status** on Device Info. See the [DS5Dongle Bridge guide](https://dualsenseclient.github.io/DualSenseClient/guides/dongle/)
 - **Missing .NET runtime on Windows**: Install the required .NET 10 Desktop Runtime from Microsoft's website
-- **Virtual controller does not appear**: Install the USB/IP driver (Windows: [usbip-win2](https://github.com/vadimgrn/usbip-win2)) and restart the app. Virtual controller emulation is currently Windows-only
-- **A game receives double input**: Install the HidHide driver and enable the hide toggle for the physical controller on its Device Info page
+- **Virtual controller does not appear**: Install the USB/IP backend (Windows: [usbip-win2](https://github.com/vadimgrn/usbip-win2); Linux: the Linux helper and the `usbip` package) and restart the app
+- **A game receives double input**: Install the HidHide driver (Windows) or the Linux helper (Linux) and enable the hide toggle for the physical controller on its Device Info page
 
 ## Credits
 

@@ -33,24 +33,30 @@ if [ "$had_markers" -eq 1 ]; then
         fi
     done
 
-    for node in /dev/input/event* /dev/input/js* /dev/input/mouse*; do
-        if [ ! -e "$node" ] || ! command -v udevadm >/dev/null 2>&1; then
-            continue
-        fi
-        properties=$(udevadm info -q property -n "$node" 2>/dev/null) || {
-            failed=1
-            continue
-        }
-        case "$properties" in
-            *"ID_VENDOR_ID=054c"*) ;;
-            *) continue ;;
-        esac
-        chown root:input "$node" 2>/dev/null || failed=1
-        case "$node" in
-            */js*) chmod 0664 "$node" 2>/dev/null || failed=1 ;;
-            *) chmod 0660 "$node" 2>/dev/null || failed=1 ;;
-        esac
-    done
+    if command -v udevadm >/dev/null 2>&1; then
+        for node in /dev/input/event* /dev/input/js* /dev/input/mouse*; do
+            if [ ! -e "$node" ]; then
+                continue
+            fi
+            properties=$(udevadm info -q property -n "$node" 2>/dev/null) || {
+                failed=1
+                continue
+            }
+            case "$properties" in
+                *"ID_VENDOR_ID=054c"*) ;;
+                *) continue ;;
+            esac
+            chown root:input "$node" 2>/dev/null || failed=1
+            case "$node" in
+                */js*) chmod 0664 "$node" 2>/dev/null || failed=1 ;;
+                *) chmod 0660 "$node" 2>/dev/null || failed=1 ;;
+            esac
+        done
+    else
+        # Without udevadm the input nodes cannot be identified as Sony
+        # devices, so keep the markers for a later retry.
+        failed=1
+    fi
 
     if [ "$failed" -eq 0 ]; then
         # Remove the markers before triggering udev; otherwise the 72 rule sees

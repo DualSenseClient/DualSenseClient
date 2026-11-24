@@ -4,7 +4,7 @@ Guidance for AI coding agents working in this repository.
 
 ## Project Overview
 
-DualSense Client is an unofficial open-source management tool for the PlayStation 5 DualSense controller on Windows and Linux. It controls lighting, player/mic LEDs, profiles, rumble, adaptive triggers, and audio playback to the controller's speaker, headset jack, and haptics. It also provides virtual controller emulation (DualSense, DualShock 4, Xbox 360), which is Windows-only for now, and controller hiding through HidHide on Windows or a udev/group helper on Linux.
+DualSense Client is an unofficial open-source management tool for the PlayStation 5 DualSense controller on Windows and Linux. It controls lighting, player/mic LEDs, profiles, rumble, adaptive triggers, and audio playback to the controller's speaker, headset jack, and haptics. It also provides virtual controller emulation (DualSense, DualShock 4, Xbox 360) on Windows and Linux, and controller hiding through HidHide on Windows or the Linux helper.
 
 - **Stack:** C# / .NET 10, Avalonia 12, FluentAvalonia, CommunityToolkit.Mvvm, Microsoft.Extensions.DependencyInjection
 - **Testing:** NUnit 5 with NUnit3TestAdapter
@@ -98,9 +98,9 @@ On Linux/macOS, set the same variables inline, e.g. `DUALSENSE_HARDWARE=1 dotnet
 | `source/DualSenseClient.Logging`            | Custom logging infrastructure and sink implementations                                                                                             |
 | `source/DualSenseClient.HidHide`            | Windows HidHide driver integration and the Linux hiding client protocol/service                                                                    |
 | `extras/`                                   | Optional standalone projects outside the .NET solution                                                                                             |
-| `extras/LinuxHelper`                       | Standalone native Linux hiding helper: C sources, udev/systemd assets, scripts, and tests                                                          |
+| `extras/LinuxHelper`                       | Standalone native Linux helper: hiding and VHCI attachment, C sources, udev/systemd assets, scripts, and tests                                     |
 | `tests/DualSenseClient.Tests`               | NUnit tests, one folder per tested source area, plus emulation conformance/integration suites                                                      |
-| `scripts/`                                  | Lint, localization, native-library, Linux hiding build/glibc checks, changelog, and translation-progress tooling                                   |
+| `scripts/`                                  | Lint, localization, native-library, Linux helper build/glibc checks, changelog, and translation-progress tooling                                   |
 | `docs/`                                     | Zensical documentation sources; `site/` is generated and gitignored                                                                                |
 
 Dependency direction: most libraries depend on `Core`/`Logging`; `Controllers` composes `Core`, `Emulation`, `Hid`, `Settings`, and `Bluetooth`; `GUI` composes the application through DI. Put shared logic in the library matching its concern. When a new concern appears, ask the user before adding a new `DualSenseClient.<Area>` project.
@@ -123,7 +123,7 @@ Where to start by task:
 - **Dependency injection:** Register services as singletons in `source/DualSenseClient.GUI/Services/ServiceConfigurator.cs`. Resolve dependencies through constructors; avoid service locators in new code.
 - **Logging:** `private static readonly DualSenseClientLogger _log = DualSenseClientLogger.For("ClassName");` (the existing code often omits `private`). Use `_log.Error("...", ex)` inside catch blocks so the stack trace is preserved; reserve `LogExceptionDetails` for unhandled-exception and crash reports. Levels: Trace, Debug, Info, Warning, Error, Critical.
 - **Settings:** Add a section under `source/DualSenseClient.Settings/Sections/`, expose it from `Settings.cs` with a `[JsonPropertyName]` attribute and a default instance, and rely on the lenient deserializer to preserve valid values when JSON is missing or malformed. See `source/DualSenseClient.Settings/README.md`.
-- **Platform-specific code:** Gate features with `OperatingSystem.IsWindows()` / `OperatingSystem.IsLinux()` rather than compile-time symbols. Emulation, HidHide, touchpad mouse injection, and per-application audio loopback are Windows-only; Linux connects through BlueZ and system HIDAPI.
+- **Platform-specific code:** Gate features with `OperatingSystem.IsWindows()` / `OperatingSystem.IsLinux()` rather than compile-time symbols. HidHide, touchpad mouse injection, and per-application audio loopback are Windows-only; Linux uses the privileged helper for hiding and virtual controller VHCI attachment, and connects through BlueZ and system HIDAPI.
 - **Timing-sensitive code:** Audio forwarding, USB/IP pacing, and lightbar effects use clocks and schedulers. Preserve existing threading and timing patterns, and inject interfaces/`TimeProvider`-style abstractions so tests remain deterministic.
 
 ## Code Style
@@ -145,7 +145,7 @@ The root `.editorconfig` is authoritative; the main rules are:
 
 - NUnit 5 and constraint-based assertions (`Assert.That(...)`).
 - Put tests in the folder matching the source area (`tests/DualSenseClient.Tests/<Area>/`); name files `{ClassName}Tests.cs`.
-- Native/shell/root tests for the Linux hiding helper live in `extras/LinuxHelper/tests/`. Build with `python scripts/build_linux_helper.py --tests` and run `bash extras/LinuxHelper/tests/test_linux_helper.sh`. See `extras/LinuxHelper/DEVELOPMENT.md` for the full contributor workflow.
+- Native/shell/root tests for the Linux helper live in `extras/LinuxHelper/tests/`. Build with `python scripts/build_linux_helper.py --tests` and run `bash extras/LinuxHelper/tests/test_linux_helper.sh`. See `extras/LinuxHelper/DEVELOPMENT.md` for the full contributor workflow.
 - Use `MethodName_Scenario_ExpectedResult` names when clarity benefits. Prefer small fakes/hand-written test doubles already present under `Emulation/TestSupport/`, `Controllers/TouchpadMouse/RecordingMouseInjector.cs`, etc.
 - Cover public behavior, edge cases (null/empty/boundary/invalid JSON), error and fallback paths, disposal, and thread safety where relevant.
 - File-based tests: create a unique directory under `Path.GetTempPath()` and delete it recursively in `[TearDown]`, tolerating cleanup failures.

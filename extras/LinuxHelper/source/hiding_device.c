@@ -21,15 +21,15 @@ static int copy_string(char* destination, size_t size, const char* source)
     return 0;
 }
 
-static bool read_uevent_value(const char* uevent_path, const char* prefix, char* value, size_t size)
+static int read_uevent_value(const char* uevent_path, const char* prefix, char* value, size_t size)
 {
     FILE* file = fopen(uevent_path, "r");
     if (file == NULL)
     {
-        return false;
+        return 1;
     }
 
-    bool found = false;
+    int result = 1;
     char line[HIDING_MAX_PATH];
     size_t prefix_length = strlen(prefix);
     while (fgets(line, sizeof(line), file) != NULL)
@@ -42,14 +42,13 @@ static bool read_uevent_value(const char* uevent_path, const char* prefix, char*
 
         if (length >= prefix_length && strncmp(line, prefix, prefix_length) == 0)
         {
-            copy_string(value, size, line + prefix_length);
-            found = true;
+            result = copy_string(value, size, line + prefix_length);
             break;
         }
     }
 
     fclose(file);
-    return found;
+    return result;
 }
 
 static int fill_device(const char* devices_path, const char* sysfs_root, const char* entry_name,
@@ -64,9 +63,14 @@ static int fill_device(const char* devices_path, const char* sysfs_root, const c
     }
 
     char hid_id[HIDING_MAX_ID];
-    if (!read_uevent_value(uevent_path, "HID_ID=", hid_id, sizeof(hid_id)))
+    int uevent_result = read_uevent_value(uevent_path, "HID_ID=", hid_id, sizeof(hid_id));
+    if (uevent_result == 1)
     {
         return 1;
+    }
+    if (uevent_result != 0)
+    {
+        return uevent_result;
     }
 
     unsigned int bus = 0;
@@ -83,13 +87,27 @@ static int fill_device(const char* devices_path, const char* sysfs_root, const c
     }
 
     char uniq[HIDING_MAX_ID];
-    if (!read_uevent_value(uevent_path, "HID_UNIQ=", uniq, sizeof(uniq)) || strcmp(uniq, id) != 0)
+    uevent_result = read_uevent_value(uevent_path, "HID_UNIQ=", uniq, sizeof(uniq));
+    if (uevent_result == 1)
+    {
+        return 1;
+    }
+    if (uevent_result != 0)
+    {
+        return uevent_result;
+    }
+    if (strcmp(uniq, id) != 0)
     {
         return 1;
     }
 
     char driver[HIDING_MAX_ID];
-    bool has_driver = read_uevent_value(uevent_path, "DRIVER=", driver, sizeof(driver));
+    uevent_result = read_uevent_value(uevent_path, "DRIVER=", driver, sizeof(driver));
+    if (uevent_result != 0 && uevent_result != 1)
+    {
+        return uevent_result;
+    }
+    bool has_driver = uevent_result == 0;
 
     memset(out, 0, sizeof(*out));
     out->bus = bus;

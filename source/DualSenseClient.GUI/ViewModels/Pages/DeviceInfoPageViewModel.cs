@@ -551,14 +551,20 @@ public partial class DeviceInfoPageViewModel : ObservableObject
         {
             if (!HidingAvailable)
             {
-                return LocalizationService.GetText(OperatingSystem.IsLinux()
-                    ? "DeviceInfoPage.Hiding.Description.LinuxUnavailable"
-                    : "DeviceInfoPage.Hiding.Description.NotInstalled");
+                if (OperatingSystem.IsLinux())
+                {
+                    return LocalizationService.GetText("DeviceInfoPage.Hiding.Description.LinuxUnavailable");
+                }
+
+                return LocalizationService.GetText("DeviceInfoPage.Hiding.Description.NotInstalled");
             }
 
-            return LocalizationService.GetText(OperatingSystem.IsLinux()
-                ? "DeviceInfoPage.Hiding.HideController.Description.Linux"
-                : "DeviceInfoPage.Hiding.HideController.Description");
+            if (OperatingSystem.IsLinux())
+            {
+                return LocalizationService.GetText("DeviceInfoPage.Hiding.HideController.Description.Linux");
+            }
+
+            return LocalizationService.GetText("DeviceInfoPage.Hiding.HideController.Description");
         }
     }
 

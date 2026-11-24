@@ -221,8 +221,10 @@ public sealed class LinuxControllerHidingService : IControllerHidingService, IDi
                 return;
             }
 
-            // Force a fresh handshake and re-send cached hides. This covers a helper restart
-            // that lost its in-memory state while the app stayed connected.
+            // Drop the cached connection state and re-send cached hides. This covers a helper restart
+            // that lost its in-memory state while the app stayed connected. This does not force a
+            // fresh handshake when the socket is still live; the next request self-heals through
+            // the connection-generation check instead.
             _connected = false;
             _needsResync = _hiddenIds.Count > 0;
             IsAvailableLocked();

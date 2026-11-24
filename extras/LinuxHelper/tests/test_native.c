@@ -284,6 +284,22 @@ int main(void)
     assert(hiding_find_device(root, "bad id", &device) == -EINVAL);
     assert(hiding_find_device(root, "..", &device) == -EINVAL);
 
+    char trunc[HIDING_MAX_PATH];
+    snprintf(trunc, sizeof(trunc), "%s/0003:054C:0CE6.0004", devices);
+    make_path(trunc);
+    char trunc_uevent[HIDING_MAX_PATH];
+    snprintf(trunc_uevent, sizeof(trunc_uevent), "%s/uevent", trunc);
+    FILE* trunc_file = fopen(trunc_uevent, "w");
+    assert(trunc_file != NULL);
+    fputs("HID_ID=0003:0000054C:00000CE6\nHID_UNIQ=aa:bb:cc:dd:ee:ff\nDRIVER=", trunc_file);
+    for (int i = 0; i < 200; i++)
+    {
+        fputc('x', trunc_file);
+    }
+    fputc('\n', trunc_file);
+    fclose(trunc_file);
+    assert(hiding_find_device(root, "aa:bb:cc:dd:ee:ff", &device) == -ENAMETOOLONG);
+
     assert(hiding_find_device(root, "d0:bc:c1:17:55:63", &device) == 0);
 
     struct hiding_device matches[HIDING_MAX_DEVICES];

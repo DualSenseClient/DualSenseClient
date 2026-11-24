@@ -59,6 +59,170 @@ assert_ok()
     fi
 }
 
+test_launcher_hardening()
+{
+    LAUNCH_PKG="$TMP/launcher-pkg"
+    LAUNCH_TARGET="$TMP/fake-libexec"
+    LAUNCH_FAKEBIN="$TMP/launcher-fakebin"
+    LAUNCH_GROUPADD_LOG="$TMP/launcher-groupadd.log"
+    LAUNCH_USERMOD_LOG="$TMP/launcher-usermod.log"
+    LAUNCH_INSTALL_LOG="$TMP/launcher-install.log"
+    LAUNCH_CHOWN_LOG="$TMP/launcher-chown.log"
+    mkdir -p "$LAUNCH_PKG" "$LAUNCH_TARGET" "$LAUNCH_FAKEBIN"
+    : > "$LAUNCH_GROUPADD_LOG"
+    : > "$LAUNCH_USERMOD_LOG"
+    : > "$LAUNCH_INSTALL_LOG"
+    : > "$LAUNCH_CHOWN_LOG"
+
+    for asset in dualsense-helper dualsense-launch dualsense-acl-fix udev-check.sh \
+        hiding-cleanup.sh 72-dualsense-hiding.rules 74-dualsense-hiding-acl.rules \
+        dualsense-helper.socket dualsense-helper.service; do
+        : > "$LAUNCH_PKG/$asset"
+    done
+    cp "$PROJECT/scripts/install-dualsense-helper.sh" "$LAUNCH_PKG/install-dualsense-helper.sh"
+
+    REAL_ID=$(command -v id)
+    REAL_GETENT=$(command -v getent)
+    REAL_INSTALL=$(command -v install)
+    export REAL_ID REAL_GETENT REAL_INSTALL
+    export FAKE_TARGET="$LAUNCH_TARGET"
+    export FAKE_GROUPADD_LOG="$LAUNCH_GROUPADD_LOG" FAKE_USERMOD_LOG="$LAUNCH_USERMOD_LOG"
+    export FAKE_INSTALL_LOG="$LAUNCH_INSTALL_LOG" FAKE_CHOWN_LOG="$LAUNCH_CHOWN_LOG"
+
+    cat > "$LAUNCH_FAKEBIN/id" <<'EOF'
+#!/bin/sh
+if [ "${1:-}" = "-u" ]; then
+    echo 0
+    exit 0
+fi
+exec "$REAL_ID" "$@"
+EOF
+    cat > "$LAUNCH_FAKEBIN/getent" <<'EOF'
+#!/bin/sh
+if [ "${1:-}" = "group" ] && [ "${2:-}" = "dualsenseclient" ]; then
+    if [ "${FAKE_GETENT_HAS_GROUP:-1}" = "1" ]; then
+        exit 0
+    else
+        exit 1
+    fi
+fi
+exec "$REAL_GETENT" "$@"
+EOF
+    cat > "$LAUNCH_FAKEBIN/groupadd" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >> "$FAKE_GROUPADD_LOG"
+exit 0
+EOF
+    cat > "$LAUNCH_FAKEBIN/usermod" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >> "$FAKE_USERMOD_LOG"
+exit 0
+EOF
+    cat > "$LAUNCH_FAKEBIN/install" <<'EOF'
+#!/bin/sh
+dest=
+for arg in "$@"; do
+    dest=$arg
+done
+case "$dest" in
+    "$FAKE_TARGET"|"$FAKE_TARGET"/*)
+        exec "$REAL_INSTALL" "$@"
+        ;;
+    *)
+        printf '%s\n' "$*" >> "$FAKE_INSTALL_LOG"
+        exit 0
+        ;;
+esac
+EOF
+    cat > "$LAUNCH_FAKEBIN/chown" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >> "$FAKE_CHOWN_LOG"
+exit 0
+EOF
+    printf '#!/bin/sh\nexit 0\n' > "$LAUNCH_FAKEBIN/systemctl"
+    printf '#!/bin/sh\nexit 0\n' > "$LAUNCH_FAKEBIN/udevadm"
+    chmod +x "$LAUNCH_FAKEBIN"/id "$LAUNCH_FAKEBIN"/getent "$LAUNCH_FAKEBIN"/groupadd \
+        "$LAUNCH_FAKEBIN"/usermod "$LAUNCH_FAKEBIN"/install "$LAUNCH_FAKEBIN"/chown \
+        "$LAUNCH_FAKEBIN"/systemctl "$LAUNCH_FAKEBIN"/udevadm
+
+    FAKE_GETENT_HAS_GROUP=0 SUDO_USER=nobody USER=nobody \
+    DUALSENSE_HELPER_TARGET="$LAUNCH_TARGET" \
+    GROUPADD="$LAUNCH_FAKEBIN/groupadd" USERMOD="$LAUNCH_FAKEBIN/usermod" \
+    PATH="$LAUNCH_FAKEBIN:$PATH" \
+    sh "$LAUNCH_PKG/install-dualsense-helper.sh" >"$TMP/launcher1.out" 2>&1 \
+    || fail "installer failed for the installing user"
+    mode=$(stat -c '%a' "$LAUNCH_TARGET/launch") \
+    || fail "could not read mode of $LAUNCH_TARGET/launch"
+    [ "$mode" = "2750" ] || fail "launcher mode is $mode, expected 2750"
+    grep -q -- "-aG dualsenseclient nobody" "$LAUNCH_USERMOD_LOG" \
+    || fail "usermod was not called with -aG dualsenseclient nobody"
+    grep -q -- "--system dualsenseclient" "$LAUNCH_GROUPADD_LOG" \
+    || fail "groupadd was not called with --system dualsenseclient"
+    grep -q -- "root:dualsenseclient" "$LAUNCH_CHOWN_LOG" \
+    || fail "launcher ownership was not set to root:dualsenseclient"
+
+    : > "$LAUNCH_USERMOD_LOG"
+    FAKE_GETENT_HAS_GROUP=1 DUALSENSE_HELPER_TARGET="$LAUNCH_TARGET" \
+    GROUPADD="$LAUNCH_FAKEBIN/groupadd" USERMOD="$LAUNCH_FAKEBIN/usermod" \
+    PATH="$LAUNCH_FAKEBIN:$PATH" \
+    env -u SUDO_USER USER=root \
+    sh "$LAUNCH_PKG/install-dualsense-helper.sh" >"$TMP/launcher2.out" 2>&1 \
+    || fail "installer failed for the root-only case"
+    grep -qi "warn" "$TMP/launcher2.out" \
+    || fail "installer did not warn when skipping group membership"
+    [ ! -s "$LAUNCH_USERMOD_LOG" ] \
+    || fail "usermod should not run when the resolved user is root"
+}
+
+test_cleanup_keeps_markers_without_udevadm()
+{
+    CLEANUP_SCRIPT="$PROJECT/scripts/hiding-cleanup.sh"
+    CLEANUP_TMP="$TMP/cleanup-no-udevadm"
+    CLEANUP_BIN="$CLEANUP_TMP/bin"
+    CLEANUP_RUN="$CLEANUP_TMP/run"
+    CLEANUP_MARKER="d0:bc:c1:17:55:63"
+    mkdir -p "$CLEANUP_BIN" "$CLEANUP_RUN/hidden"
+    touch "$CLEANUP_RUN/hidden/$CLEANUP_MARKER"
+
+    # The cleanup script needs these tools, but must not find udevadm.
+    for tool in sh rm grep basename; do
+        tool_path=$(command -v "$tool") || fail "could not find $tool"
+        ln -s "$tool_path" "$CLEANUP_BIN/$tool"
+    done
+    # Keep the hidraw branch from failing for environmental reasons.
+    for tool in chown chmod; do
+        printf '#!/bin/sh\nexit 0\n' > "$CLEANUP_BIN/$tool"
+        chmod +x "$CLEANUP_BIN/$tool"
+    done
+
+    if env PATH="$CLEANUP_BIN" HIDING_RUN_DIR="$CLEANUP_RUN" \
+        sh "$CLEANUP_SCRIPT" >"$CLEANUP_TMP/out" 2>&1; then
+        fail "hiding-cleanup succeeded without udevadm"
+    fi
+    if [ ! -f "$CLEANUP_RUN/hidden/$CLEANUP_MARKER" ]; then
+        fail "hiding-cleanup removed the marker without udevadm"
+    fi
+}
+
+if [ "${1:-}" = "--filter" ]; then
+    case "${2:-}" in
+        cleanup)
+            test_cleanup_keeps_markers_without_udevadm
+            echo "PASS: cleanup"
+            exit 0
+            ;;
+        launcher)
+            test_launcher_hardening
+            echo "PASS: launcher-hardening"
+            exit 0
+            ;;
+        *)
+            echo "unknown filter: ${2:-}" >&2
+            exit 2
+            ;;
+    esac
+fi
+
 SYS="$TMP/sys"
 RUN="$TMP/run"
 HIDRAW="$SYS/class/hidraw/hidraw2"
@@ -124,6 +288,13 @@ grep -q 'ExecStopPost=.*hiding-cleanup' "$ASSETS/dualsense-helper.service" \
     || fail "service is missing the cleanup hook"
 grep -q 'dualsense-acl-fix' "$ASSETS/74-dualsense-hiding-acl.rules" \
     || fail "post-udev ACL rule is missing the ACL fixer"
+for rules_file in 72-dualsense-hiding.rules 74-dualsense-hiding-acl.rules; do
+    total=$(grep -oF '%E{DEVNAME}' "$ASSETS/$rules_file" | wc -l)
+    quoted=$(grep -oF '\"%E{DEVNAME}\"' "$ASSETS/$rules_file" | wc -l)
+    [ "$total" -gt 0 ] || fail "$rules_file has no %E{DEVNAME} reference"
+    [ "$total" -eq "$quoted" ] \
+    || fail "$rules_file interpolates %E{DEVNAME} unquoted ($quoted of $total quoted)"
+done
 
 if command -v systemd-analyze >/dev/null 2>&1; then
     systemd-analyze verify \
@@ -670,7 +841,12 @@ rm -f "$TEST_CONFIG"
 ln -s /bin/true "$TEST_CONFIG"
 assert_ok 2 "$TEST_LAUNCH"
 
+test_launcher_hardening
+test_cleanup_keeps_markers_without_udevadm
+
 echo "PASS: udev-check"
 echo "PASS: launcher/build"
+echo "PASS: launcher-hardening"
+echo "PASS: cleanup"
 echo "PASS: native"
 echo "PASS: daemon"

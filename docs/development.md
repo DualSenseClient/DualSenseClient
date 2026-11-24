@@ -67,11 +67,11 @@ Unlike the hardware suites, an attach failure is reported as a test failure beca
 PIPEWIRE_INTEGRATION=1 dotnet test tests/DualSenseClient.Tests/DualSenseClient.Tests.csproj --filter "FullyQualifiedName~PipeWireAudioIntegrationTests"
 ```
 
-## Linux Controller Hiding
+## Linux Helper
 
-The Linux hiding backend lives in `extras/LinuxHelper/`:
+The Linux helper backend lives in `extras/LinuxHelper/`:
 
-- `source/` — the C helper daemon, launcher, protocol, device, permission, and revocation code.
+- `source/` — the C helper daemon, launcher, protocol, device, permission, revocation, and USB/IP attachment code.
 - `assets/` — udev rules and systemd units.
 - `scripts/` — the installer, uninstaller, udev check, and crash cleanup scripts.
 
@@ -80,7 +80,7 @@ Its native, shell, and root integration tests live in `extras/LinuxHelper/tests/
 Build the native artifacts and run the non-root test gate:
 
 ```bash
-uv run python scripts/build_linux_helper.py --output /tmp/opencode/dualsenseclient-linux-helper-build
+uv run python scripts/build_linux_helper.py --output /tmp/dualsenseclient-linux-helper-build
 bash extras/LinuxHelper/tests/test_linux_helper.sh
 ```
 
@@ -90,15 +90,15 @@ The root integration test needs `DUALSENSE_HIDING_INTEGRATION=1`, root, a connec
 sudo env "PATH=$PATH" DUALSENSE_HIDING_INTEGRATION=1 uv run python extras/LinuxHelper/tests/test_linux_helper_integration.py
 ```
 
-It verifies group/mode/ACL changes, app-handle survival, revocation of another process's handle, duplicate hides, shared hides, and restoration after unhide. The forced-rebind fallback is not covered by this test: setting `HIDING_FORCE_REBIND=1` makes the helper revoke every open handle, including the app's own, and can renumber nodes. Verify that fallback separately on a spare controller and expect the app to reconnect.
+It verifies group/mode/ACL changes, app-handle survival, revocation of another process's handle, duplicate hides, shared hides, and restoration after unhide. The forced-rebind fallback is not covered by this test: setting `HIDING_FORCE_REBIND=1` makes the helper revoke every open handle, including the app's own, and can renumber nodes. Verify that fallback separately on a spare controller and expect the app to reconnect. The non-root gate also exercises the USB/IP helper protocol with fake `usbip`/`modprobe` tools; the real attach path is covered by `EMULATION_INTEGRATION=1` with the helper installed and the `dualsenseclient` group.
 
 See `extras/LinuxHelper/DEVELOPMENT.md` for prerequisites, the full test matrix, manual install checks, debugging commands, and release expectations.
 
 ## Project Structure
 
-The solution follows a multi-project layout: each distinct .NET concern lives in its own project under `source/`, named `DualSenseClient.<Area>` (for example `DualSenseClient.Core`, `DualSenseClient.Hid`, `DualSenseClient.Settings`). The native Linux hiding helper is the standalone `extras/LinuxHelper/` project. **DualSenseClient.GUI** is the main application project containing Views, ViewModels, and UI-related logic.
+The solution follows a multi-project layout: each distinct .NET concern lives in its own project under `source/`, named `DualSenseClient.<Area>` (for example `DualSenseClient.Core`, `DualSenseClient.Hid`, `DualSenseClient.Settings`). The native Linux helper is the standalone `extras/LinuxHelper/` project. **DualSenseClient.GUI** is the main application project containing Views, ViewModels, and UI-related logic.
 
-Tests live in `tests/DualSenseClient.Tests/`, organized into one folder per tested source project. The Linux hiding helper’s native, shell, and root integration tests live in `extras/LinuxHelper/tests/`.
+Tests live in `tests/DualSenseClient.Tests/`, organized into one folder per tested source project. The Linux helper’s native, shell, and root integration tests live in `extras/LinuxHelper/tests/`.
 
 ## Contributing
 

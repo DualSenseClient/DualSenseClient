@@ -87,9 +87,21 @@ Attaching a virtual device requires the **USB/IP driver**:
 
 === "Linux"
 
-    Virtual controller emulation is not yet supported on Linux. The USB/IP package will be required once support is enabled.
+    1. Install the Linux helper and the `usbip` package — see [Linux: Helper](installation.md#linux-helper-optional)
+    2. Start DualSense Client through the installed application menu entry or `/usr/libexec/dualsenseclient/launch`
+    3. Make sure the `vhci-hcd` kernel module is available and can be loaded
+    4. Check the application logs and `usbip port`
 
-If the driver is installed but no device appears, check the application logs — USB/IP must be available for auto-attachment. See also the [Emulation guide](guides/virtual-controller.md).
+If the backend is installed but no device appears, check the application logs — USB/IP must be available for auto-attachment. See also the [Emulation guide](guides/virtual-controller.md).
+
+### Linux Virtual Controller Does Not Appear
+
+- **The Emulation page says the helper is required.** Install `DualSenseClient-linux-helper.tar.gz` and start the app through `/usr/libexec/dualsenseclient/launch` or the application menu. A directly launched app does not inherit the `dualsenseclient` group.
+- **The helper is installed but attaches fail.** Check `systemctl status dualsense-helper.socket`, `ls -l /run/dualsenseclient/helper.sock`, and `journalctl -u dualsense-helper.service -b`. The helper logs the exact `usbip` error.
+- **`vhci-hcd` is missing.** Run `modinfo vhci-hcd`. Install the kernel module package matching your running kernel if it is absent; the helper loads it with `modprobe` on demand.
+- **`usbip` is missing.** Install the `usbip` package for your distribution. The helper returns an `ENOENT` error that names it.
+- **A stale port exists.** Run `usbip port`. A device attached to a dead server disappears when the app stops; otherwise detach it with `usbip detach -p <port>`.
+- **The virtual device is visible but no game uses it.** Hide the physical controller as described under [A Game Receives Double Input](#a-game-receives-double-input).
 
 ## Games & Double Input
 
@@ -106,8 +118,8 @@ This happens when both the physical controller and an emulated virtual controlle
 
 === "Linux"
 
-    1. Install the Linux hiding helper once — see [Controller Hiding](guides/controller-hiding.md#linux-setup)
-    2. Start DualSense Client from the application menu or the hiding launcher
+    1. Install the Linux helper once — see [Controller Hiding](guides/controller-hiding.md#linux-setup)
+    2. Start DualSense Client from the application menu or the installed launcher
     3. Open the physical controller's Device Info page and enable the hide toggle
 
     If the toggle says hiding is unavailable, see [Linux hiding is unavailable](#linux-hiding-is-unavailable).
@@ -118,9 +130,9 @@ See the [Controller Hiding guide](guides/controller-hiding.md).
 
 The Linux hiding row always appears, but the toggle is disabled when the backend cannot be used. The application log records the exact cause; the common ones are:
 
-- **Helper not installed or outdated.** Run the installer from the `DualSenseClient-linux-hiding` release asset or source build output with `sudo`, then restart the app. If the helper protocol is too old, hiding stays unavailable until you re-run the installer.
+- **Helper not installed or outdated.** Run the installer from the `DualSenseClient-linux-helper` release asset or source build output with `sudo`, then restart the app. If the helper protocol is too old, hiding stays unavailable until you re-run the installer.
 - **App started without the `dualsenseclient` group.** Start it from the application menu or `/usr/libexec/dualsenseclient/launch`. Check the effective group with `id`; the process should show `dualsenseclient` as its effective group, not just a supplementary group.
-- **Helper socket missing.** Check `systemctl status dualsense-hiding.socket` and `ls -l /run/dualsenseclient/hiding.sock`. The socket must be group `dualsenseclient` and mode `0660`.
+- **Helper socket missing.** Check `systemctl status dualsense-helper.socket` and `ls -l /run/dualsenseclient/helper.sock`. The socket must be group `dualsenseclient` and mode `0660`.
 - **Kernel too old for the no-reset path.** Linux 6.12+ uses `HIDIOCREVOKE`; older kernels fall back to rebinding the HID driver, which briefly reconnects the controller. This is slower but should still hide the device.
 - **Installer rejects the app path.** `--app-path` must resolve to an absolute regular executable that is not writable by group or other users, and its parent directories must not be group/other writable unless they are sticky. For a source build, publish to a private directory such as `~/.local/opt/dualsenseclient` and pass `~/.local/opt/dualsenseclient/DualSenseClient`; otherwise use the AppImage.
 - **Helper fails with `GLIBC_2.xx not found`.** The release helper targets x86_64 Linux with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, or newer). Use the matching release asset or build the helper from source on that machine.

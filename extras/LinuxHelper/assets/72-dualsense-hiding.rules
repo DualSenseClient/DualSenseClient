@@ -11,9 +11,9 @@
 ACTION=="add|change", SUBSYSTEM=="hidraw", KERNELS=="????:054C:*", \
   PROGRAM="/usr/libexec/dualsenseclient/udev-check %p", \
   TAG-="uaccess", \
-  RUN+="/bin/sh -c '/usr/libexec/dualsenseclient/udev-check %p && /usr/bin/chown root:dualsenseclient %E{DEVNAME} && /usr/bin/chmod 0660 %E{DEVNAME}'"
+  RUN+="/bin/sh -c '/usr/libexec/dualsenseclient/udev-check %p && /usr/bin/chown root:dualsenseclient \"%E{DEVNAME}\" && /usr/bin/chmod 0660 \"%E{DEVNAME}\"'"
 
 ACTION=="add|change", SUBSYSTEM=="input", KERNEL=="event*|js*|mouse*", KERNELS=="????:054C:*", \
   PROGRAM="/usr/libexec/dualsenseclient/udev-check %p", \
   TAG-="uaccess", \
-  RUN+="/bin/sh -c '/usr/libexec/dualsenseclient/udev-check %p && /usr/bin/chown root:dualsenseclient %E{DEVNAME} && /usr/bin/chmod 0660 %E{DEVNAME}'"
+  RUN+="/bin/sh -c '/usr/libexec/dualsenseclient/udev-check %p && /usr/bin/chown root:dualsenseclient \"%E{DEVNAME}\" && /usr/bin/chmod 0660 \"%E{DEVNAME}\"'"

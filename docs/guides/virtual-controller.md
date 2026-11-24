@@ -3,7 +3,7 @@
 The **Emulation** page creates a **virtual controller** that mirrors your physical DualSense, letting games see whichever controller type they handle best.
 
 !!! note
-    Virtual controller emulation is currently **Windows-only**. The Emulation page is still visible on Linux, but the controls are disabled and no virtual device is created.
+    On Linux, virtual controller emulation requires the one-time Linux helper install and the `usbip` package. Start DualSense Client through the installed launcher so it can reach the helper.
 
 ## Emulated Controller Types
 
@@ -28,7 +28,16 @@ The app's built-in emulation engine attaches virtual devices through the **USB/I
 
 === "Linux"
 
-    Virtual controller emulation is not yet supported on Linux. The `usbip` package will be needed once support is enabled.
+    1. Install the Linux helper from `DualSenseClient-linux-helper.tar.gz` — see [Linux: Helper](../installation.md#linux-helper-optional)
+    2. Install `usbip` (Arch: `sudo pacman -S usbip`; Ubuntu/Debian: `sudo apt install linux-tools-generic`)
+    3. Start DualSense Client through the application menu or `/usr/libexec/dualsenseclient/launch`
+
+!!! note "Linux behavior and limits"
+
+    - The helper loads `vhci-hcd` on demand; the kernel must provide that module.
+    - The attached device binds the normal Linux HID, input, and USB audio drivers, so games see it through evdev, SDL, or hidraw like a physical controller.
+    - The Linux helper must be reinstalled when a new app release needs a newer helper protocol. The helper is not auto-updated.
+    - Hiding the physical controller is still recommended to avoid duplicate input; it uses the same helper.
 
 If no virtual device appears after enabling emulation, see [Virtual Controller Does Not Appear](../troubleshooting.md#virtual-controller-does-not-appear).
 
@@ -113,7 +122,7 @@ Choose what feeds the forwarding from the **Audio source** dropdown:
 For the specific-application source, choose the application from the list of programs currently playing audio or browse for its executable file. The sources are mutually exclusive, and you can switch between them while a game is running.
 
 !!! note
-    On Linux the direct sources use **PipeWire**. The system source captures the default sink's monitor; it follows the default sink at the moment it starts, so reselect the source after changing the default output. The application source links the selected program's output streams, including child processes, without rerouting its audio. `pw-record`, `pw-dump`, and `pw-link` must be installed. Keep a normal desktop output as the default sink — selecting the controller's own USB audio sink would feed the forwarded audio back into itself. Virtual controller emulation itself remains Windows-only.
+    On Linux the direct sources use **PipeWire**. The system source captures the default sink's monitor; it follows the default sink at the moment it starts, so reselect the source after changing the default output. The application source links the selected program's output streams, including child processes, without rerouting its audio. `pw-record`, `pw-dump`, and `pw-link` must be installed. Keep a normal desktop output as the default sink — selecting the controller's own USB audio sink would feed the forwarded audio back into itself.
 
 Audio forwarding works in any emulation mode, including off, for the system-output and specific-application sources. It can also be overridden per program in [Auto Profiles](auto-profiles.md).
 

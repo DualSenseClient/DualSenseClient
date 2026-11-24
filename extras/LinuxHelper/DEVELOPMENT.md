@@ -41,7 +41,7 @@ controller. They can hold the hidraw handles and distort the result.
 
 ```bash
 uv run python scripts/build_linux_helper.py \
-  --output /tmp/opencode/dualsenseclient-linux-helper-build \
+  --output /tmp/dualsenseclient-linux-helper-build \
   --tests
 ```
 
@@ -73,6 +73,8 @@ The gate builds into a temporary directory and checks:
 - `udev-check.sh` against a fake sysfs/dev tree, including marker gating
 - launcher target validation: absolute path, regular file, executable,
   non-writable by group/other, and symlink rejection
+- setgid launcher hardening: mode `2750`, installing-user group membership,
+  and root-only warn-and-skip, exercised with fake commands and no root
 - native unit tests for protocol parsing, device discovery, marker persistence,
   permission snapshots, and ACL capture/restore
 - daemon protocol behavior with fake devices, markers, and a Unix socket
@@ -139,11 +141,18 @@ Build the helper, then install it with the app path:
 
 ```bash
 uv run python scripts/build_linux_helper.py \
-  --output /tmp/opencode/dualsenseclient-linux-helper-build
+  --output /tmp/dualsenseclient-linux-helper-build
 
-sudo /tmp/opencode/dualsenseclient-linux-helper-build/install-dualsense-helper.sh \
+sudo /tmp/dualsenseclient-linux-helper-build/install-dualsense-helper.sh \
   --app-path "$HOME/.local/opt/dualsenseclient/DualSenseClient"
 ```
+
+The installer creates the `dualsenseclient` group if needed, installs the
+launcher `root:dualsenseclient` with mode `2750`, and adds the invoking
+(`SUDO_USER`) account to the group so it can execute the launcher and reach
+the helper socket. Group membership is the authorization boundary: add any
+other user deliberately with `sudo usermod -aG dualsenseclient <user>`
+(effective after re-login).
 
 Launch through the installed launcher:
 
@@ -171,16 +180,22 @@ Also test hotplug and fail-open behavior:
 Uninstall when finished:
 
 ```bash
-sudo /tmp/opencode/dualsenseclient-linux-helper-build/uninstall-dualsense-helper.sh
+sudo /tmp/dualsenseclient-linux-helper-build/uninstall-dualsense-helper.sh
 ```
 
 ## How the pieces fit together
 
 - The GUI's `LinuxControllerHidingService` resolves the controller ID from the
   hidraw `HID_UNIQ` value and connects to `/run/dualsenseclient/helper.sock`.
-- The line protocol is `HELLO 1`, `HIDE <id>`, `UNHIDE <id>`, and
-  `STATUS <id>`. Success responses are `OK ...`; status responses are
-  `HIDDEN` or `VISIBLE`; failures are `ERR <message>`.
+- The line protocol is `HELLO 1`, `HIDE <id>`, `UNHIDE <id>`,
+  `STATUS <id>`, `USBIP ATTACH <host> <port> <busid>`, and
+  `USBIP DETACH <host> <port> <busid>`. Success responses are `OK ...`;
+  status responses are `HIDDEN` or `VISIBLE`; failures are `ERR <message>`.
+  The handshake advertises `usbip=1` when the attach commands are available.
+- The USB/IP commands accept only `127.0.0.1` or `::1`, a port in
+  `1..65535`, and a numeric `<bus>-<port>` id. Attach is idempotent for the
+  exact endpoint; detach resolves and verifies the exact endpoint before
+  releasing the vhci port.
 - `dualsense-helper.socket` is a root-owned socket in the `dualsenseclient`
   group, mode `0660`. systemd activates the helper service on first connection.
 - The helper snapshots each node's owner, group, mode, and ACL in
@@ -190,9 +205,11 @@ sudo /tmp/opencode/dualsenseclient-linux-helper-build/uninstall-dualsense-helper
 - The 72 udev rule only applies the hidden group/mode when the marker exists,
   preventing queued udev events from re-hiding a node after unhide. The 74 rule
   removes the seat's `uaccess` ACL.
-- `dualsense-launch` is a setgid `root:dualsenseclient` launcher. It
-  reads the fixed target from `/etc/dualsenseclient/app-path` and starts the
-  GUI with the hiding group without giving the GUI root privileges.
+- `dualsense-launch` is a setgid `root:dualsenseclient` launcher (mode
+  `2750`). It reads the fixed target from `/etc/dualsenseclient/app-path`
+  and starts the GUI with the hiding group without giving the GUI root
+  privileges. Only group members can execute it, which keeps the helper
+  socket out of reach for other local users.
 - `hiding-cleanup.sh` is the crash fallback. systemd runs it as
   `ExecStopPost`; it restores standard controller permissions and keeps the
   markers if restoration fails so a later run can retry.
@@ -230,6 +247,13 @@ Test-only environment variables:
 - `USBIP_SYSFS_ROOT` — sysfs root used for the vhci module check (default `/sys`)
 - `USBIP_TIMEOUT_MS` — timeout for `usbip`/`modprobe` runs, clamped to
   `100..120000` (default `20000`)
+
+Installer test seams (honored by `scripts/install-dualsense-helper.sh` so the
+shell gate can exercise it without root; defaults preserve real behavior):
+
+- `DUALSENSE_HELPER_TARGET` — install prefix (default
+  `/usr/libexec/dualsenseclient`)
+- `GROUPADD`/`USERMOD` — group/user command names (defaults `groupadd`/`usermod`)
 
 ## CI and release expectations
 

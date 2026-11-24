@@ -22,7 +22,7 @@ can be updated without reinstalling the privileged helper.
    `/etc/dualsenseclient/app-path`, installs the systemd socket/service and the
    72/74 udev rules, and reloads udev.
 
-3. Start DualSense Client through the application menu or:
+4. Start DualSense Client through the application menu or:
 
    ```bash
    /usr/libexec/dualsenseclient/launch

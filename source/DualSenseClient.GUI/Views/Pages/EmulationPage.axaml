@@ -30,6 +30,14 @@
                                       VerticalAlignment="Center" />
             </Grid>
 
+            <!-- Linux helper requirement: outside the HasDevice-gated expander so it shows without a controller -->
+            <TextBlock Text="{DynamicResource EmulationPage.Emulation.LinuxHelperRequired}"
+                       IsVisible="{Binding ShowLinuxHelperRequired}"
+                       FontSize="12"
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                       TextWrapping="Wrap"
+                       Margin="0,4,0,0" />
+
             <!-- Emulation -->
             <ui:FASettingsExpander Header="{DynamicResource EmulationPage.Emulation.Title}"
                                    Description="{DynamicResource EmulationPage.Emulation.Mode.Description}"
@@ -68,12 +76,6 @@
                                   SelectedIndex="{Binding DualShock4VariantIndex}"
                                   MinWidth="200" />
                     </ui:FASettingsExpanderItem.Footer>
-                </ui:FASettingsExpanderItem>
-                <ui:FASettingsExpanderItem IsVisible="{Binding ShowLinuxHelperRequired}">
-                    <TextBlock Text="{DynamicResource EmulationPage.Emulation.LinuxHelperRequired}"
-                               FontSize="12"
-                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                               TextWrapping="Wrap" />
                 </ui:FASettingsExpanderItem>
                 <ui:FASettingsExpanderItem>
                     <TextBlock Text="{Binding EmulationStatusText}"

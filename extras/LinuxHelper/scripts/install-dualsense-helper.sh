@@ -8,7 +8,9 @@ fi
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 GROUP=dualsenseclient
-TARGET=/usr/libexec/dualsenseclient
+TARGET=${DUALSENSE_HELPER_TARGET:-/usr/libexec/dualsenseclient}
+GROUPADD=${GROUPADD:-groupadd}
+USERMOD=${USERMOD:-usermod}
 APP_PATH=
 GROUP_CREATED=0
 
@@ -98,16 +100,29 @@ if [ -n "$APP_PATH" ]; then
 fi
 
 if ! getent group "$GROUP" >/dev/null 2>&1; then
-    groupadd --system "$GROUP"
+    "$GROUPADD" --system "$GROUP"
     GROUP_CREATED=1
+fi
+
+INSTALL_USER=${SUDO_USER:-}
+if [ -z "$INSTALL_USER" ] || [ "$INSTALL_USER" = "root" ] \
+    || ! id "$INSTALL_USER" >/dev/null 2>&1; then
+    INSTALL_USER=${USER:-}
+fi
+if [ -z "$INSTALL_USER" ] || [ "$INSTALL_USER" = "root" ] \
+    || ! id "$INSTALL_USER" >/dev/null 2>&1; then
+    echo "install-dualsense-helper.sh: warning: could not determine a non-root installing user; skipping group membership" >&2
+    INSTALL_USER=
+fi
+if [ -n "$INSTALL_USER" ]; then
+    "$USERMOD" -aG "$GROUP" "$INSTALL_USER"
 fi
 
 install -d -m 0755 "$TARGET"
 install -d -m 0755 /etc/dualsenseclient
 
 if [ "$GROUP_CREATED" -eq 1 ]; then
-    : > /etc/dualsenseclient/group-created
-    chmod 0644 /etc/dualsenseclient/group-created
+    install -m 0644 /dev/null /etc/dualsenseclient/group-created
 fi
 
 # Migrate a hiding-only installation. Restore any hidden controllers before
@@ -136,7 +151,7 @@ install -m 0755 "$SCRIPT_DIR/udev-check.sh" "$TARGET/udev-check"
 install -m 0755 "$SCRIPT_DIR/hiding-cleanup.sh" "$TARGET/hiding-cleanup"
 
 chown root:"$GROUP" "$TARGET/launch"
-chmod 2755 "$TARGET/launch"
+chmod 2750 "$TARGET/launch"
 
 install -m 0644 "$SCRIPT_DIR/72-dualsense-hiding.rules" /etc/udev/rules.d/72-dualsense-hiding.rules
 install -m 0644 "$SCRIPT_DIR/74-dualsense-hiding-acl.rules" /etc/udev/rules.d/74-dualsense-hiding-acl.rules

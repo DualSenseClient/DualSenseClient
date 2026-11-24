@@ -17,7 +17,7 @@ the helper is native C with udev/systemd and USB/IP integration.
 From the repository root:
 
 ```bash
-uv run python scripts/build_linux_helper.py --output /tmp/opencode/dualsenseclient-linux-helper-build
+uv run python scripts/build_linux_helper.py --output /tmp/dualsenseclient-linux-helper-build
 bash extras/LinuxHelper/tests/test_linux_helper.sh
 ```
 
