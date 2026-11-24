@@ -645,7 +645,9 @@ MISSING_SOCKET = TMP / "usbip-missing.sock"
 missing = start_helper(1, MISSING_SOCKET, SYSFS, str(EMPTY_BIN))
 missing_client = Client(MISSING_SOCKET)
 try:
-    assert missing_client.request("HELLO 1").startswith("OK 1 ")
+    hello = missing_client.request("HELLO 1")
+    assert hello.startswith("OK 1 "), hello
+    assert "usbip=1" not in hello, hello
     response = missing_client.request("USBIP ATTACH 127.0.0.1 3241 1-1")
     assert response.startswith("ERR ENOENT "), response
     assert "usbip" in response, response
@@ -659,6 +661,59 @@ finally:
     except subprocess.TimeoutExpired:
         missing.kill()
         missing.wait(timeout=5)
+
+# Truthful capability advertisement: HELLO carries usbip=1 only when a
+# working usbip is on PATH. The probe reads the live filesystem per HELLO,
+# so one helper covers every scenario below.
+CAP_BIN = TMP / "usbip-cap-bin"
+CAP_BIN.mkdir()
+CAP_USBIP = CAP_BIN / "usbip"
+CAP_SOCKET = TMP / "usbip-cap.sock"
+cap_helper = start_helper(3, CAP_SOCKET, SYSFS, str(CAP_BIN))
+try:
+    def cap_hello():
+        client = Client(CAP_SOCKET)
+        try:
+            return client.request("HELLO 1")
+        finally:
+            client.close()
+
+    CAP_USBIP.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    CAP_USBIP.chmod(0o755)
+    hello = cap_hello()
+    assert hello.startswith("OK 1 "), hello
+    assert "usbip=1" in hello, hello
+
+    CAP_USBIP.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    hello = cap_hello()
+    assert hello.startswith("OK 1 "), hello
+    assert "usbip=1" not in hello, hello
+
+    CAP_USBIP.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    CAP_USBIP.chmod(0o644)
+    hello = cap_hello()
+    assert hello.startswith("OK 1 "), hello
+    assert "usbip=1" not in hello, hello
+
+    CAP_USBIP.write_text(
+        '#!/bin/sh\nif [ "$1" = "version" ]; then while :; do :; done; fi\nexit 0\n',
+        encoding="utf-8",
+    )
+    CAP_USBIP.chmod(0o755)
+    start = time.monotonic()
+    hello = cap_hello()
+    elapsed = time.monotonic() - start
+    assert hello.startswith("OK 1 "), hello
+    assert "usbip=1" not in hello, hello
+    assert elapsed < 10, f"HELLO probe took {elapsed:.2f}s without a bound"
+finally:
+    if cap_helper.poll() is None:
+        cap_helper.terminate()
+    try:
+        cap_helper.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        cap_helper.kill()
+        cap_helper.wait(timeout=5)
 
 # Module loading: no vhci device, fake modprobe creates it.
 MODPROBE_SYSFS = TMP / "usbip-modprobe-sys"

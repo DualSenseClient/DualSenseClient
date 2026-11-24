@@ -33,7 +33,7 @@ No driver is required just to connect a controller over USB or Bluetooth — HID
 
 - **[HidHide](https://github.com/nefarius/HidHide)** (Windows only) for [controller hiding](guides/controller-hiding.md)
 - **Linux helper** (Linux only) for [controller hiding](guides/controller-hiding.md#linux-setup) and [virtual controller emulation](guides/virtual-controller.md)
-- **[USB/IP](https://github.com/vadimgrn/usbip-win2)** for [virtual controller emulation](guides/virtual-controller.md)
+- **USB/IP** for [virtual controller emulation](guides/virtual-controller.md): [usbip-win2](https://github.com/vadimgrn/usbip-win2) on Windows, the Linux helper plus the `usbip` package on Linux
 
 ### Why does Windows need the .NET runtime?
 

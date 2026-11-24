@@ -106,9 +106,10 @@ public sealed class LinuxHelperConnection : ILinuxHelperConnection
     }
 
     /// <inheritdoc/>
-    public bool TryUsbIpAttach(string host, int port, string busId, out int? vhciPort, out string? error)
+    public bool TryUsbIpAttach(string host, int port, string busId, out int? vhciPort, out string? error, out bool rejected)
     {
         vhciPort = null;
+        rejected = false;
         lock (_sync)
         {
             if (!EnsureConnectedLocked(out error))
@@ -118,18 +119,23 @@ public sealed class LinuxHelperConnection : ILinuxHelperConnection
 
             if (!_supportsUsbIp)
             {
-                error = "The Linux helper does not support USB/IP attachment; update the helper.";
+                error = LinuxHelperProtocol.UsbIpUnsupportedDetail;
                 return false;
             }
 
             string request = LinuxHelperProtocol.UsbIpAttachRequest(host, port, busId);
             if (!TryExchangeLocked(request, AttachTimeoutMs, out string response, out error))
             {
+                // No usable response was received: the request may still have reached the
+                // helper and attached the kernel-side device before the response was lost.
                 return false;
             }
 
             if (!LinuxHelperProtocol.TryParseUsbIpAttachResponse(response, out vhciPort, out string commandError))
             {
+                // The helper received the request and explicitly rejected it: nothing was
+                // attached, so the caller must not send a cleanup detach.
+                rejected = true;
                 error = commandError;
                 return false;
             }
@@ -150,7 +156,7 @@ public sealed class LinuxHelperConnection : ILinuxHelperConnection
 
             if (!_supportsUsbIp)
             {
-                error = "The Linux helper does not support USB/IP attachment; update the helper.";
+                error = LinuxHelperProtocol.UsbIpUnsupportedDetail;
                 return false;
             }
 
@@ -267,6 +273,12 @@ public sealed class LinuxHelperConnection : ILinuxHelperConnection
             if (!EnsureConnectedLocked(out string connectError))
             {
                 error = connectError;
+                return false;
+            }
+
+            if (!_supportsUsbIp)
+            {
+                error = LinuxHelperProtocol.UsbIpUnsupportedDetail;
                 return false;
             }
 

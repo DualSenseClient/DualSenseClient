@@ -401,6 +401,22 @@ bool usbip_port_valid(unsigned int port)
     return port >= 1 && port <= 65535;
 }
 
+static bool line_reports_attached(const char* line, size_t length, size_t from)
+{
+    static const char marker[] = "attached";
+    size_t marker_length = sizeof(marker) - 1;
+
+    for (size_t i = from; i + marker_length <= length; i++)
+    {
+        if (strncasecmp(line + i, marker, marker_length) == 0)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 bool usbip_parse_attach_port(const char* output, int* port)
 {
     if (output == NULL || port == NULL)
@@ -411,39 +427,62 @@ bool usbip_parse_attach_port(const char* output, int* port)
     const char* cursor = output;
     while (*cursor != '\0')
     {
-        if (strncasecmp(cursor, "port", 4) == 0
-            && (cursor == output || !isalnum((unsigned char)cursor[-1])))
+        const char* newline = strchr(cursor, '\n');
+        const char* end = newline != NULL ? newline : cursor + strlen(cursor);
+        size_t length = (size_t)(end - cursor);
+
+        for (size_t i = 0; i + 4 <= length; i++)
         {
-            const char* digits = cursor + 4;
-            if (*digits == ' ' || *digits == '\t')
+            if (strncasecmp(cursor + i, "port", 4) != 0
+                || (i > 0 && isalnum((unsigned char)cursor[i - 1])))
             {
-                while (*digits == ' ' || *digits == '\t')
-                {
-                    digits++;
-                }
+                continue;
+            }
 
-                const char* end = digits;
-                while (isdigit((unsigned char)*end))
-                {
-                    end++;
-                }
+            size_t digits = i + 4;
+            if (digits >= length || (cursor[digits] != ' ' && cursor[digits] != '\t'))
+            {
+                continue;
+            }
 
-                if (end > digits)
-                {
-                    unsigned int value = 0;
-                    if (!parse_uint_text(digits, (size_t)(end - digits), &value)
-                        || value > (unsigned int)INT_MAX)
-                    {
-                        return false;
-                    }
+            while (digits < length && (cursor[digits] == ' ' || cursor[digits] == '\t'))
+            {
+                digits++;
+            }
 
-                    *port = (int)value;
-                    return true;
-                }
+            size_t digit_end = digits;
+            while (digit_end < length && isdigit((unsigned char)cursor[digit_end]))
+            {
+                digit_end++;
+            }
+
+            if (digit_end == digits)
+            {
+                continue;
+            }
+
+            unsigned int value = 0;
+            if (!parse_uint_text(cursor + digits, digit_end - digits, &value)
+                || value > (unsigned int)INT_MAX)
+            {
+                return false;
+            }
+
+            // Only the attach-success line reports the vhci port: a warning
+            // mentioning another port must not win over the success line.
+            if (line_reports_attached(cursor, length, digit_end))
+            {
+                *port = (int)value;
+                return true;
             }
         }
 
-        cursor++;
+        if (newline == NULL)
+        {
+            break;
+        }
+
+        cursor = newline + 1;
     }
 
     return false;

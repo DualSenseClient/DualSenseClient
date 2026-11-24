@@ -50,11 +50,15 @@ These tests can verify protocol acceptance and controller state readback, but no
 
 ### USB/IP emulation
 
-`DualSenseEndToEndTests` starts the virtual DualSense, attaches it through the production `usbip.exe` strategy, and verifies enumeration, input, output, feature reports, and detach for both the base and Edge personas. It requires a working [usbip-win2](https://github.com/vadimgrn/usbip-win2) installation.
+`DualSenseEndToEndTests` starts the virtual DualSense, attaches it through the production platform attach strategy, and verifies enumeration, input, output, feature reports, and detach for both the base and Edge personas. On Windows it requires a working [usbip-win2](https://github.com/vadimgrn/usbip-win2) installation. On Linux it requires the Linux helper and `usbip`, and the test process must have the `dualsenseclient` group.
 
 ```powershell
 $env:EMULATION_INTEGRATION = "1"
 dotnet test tests/DualSenseClient.Tests/DualSenseClient.Tests.csproj --filter "FullyQualifiedName~DualSenseEndToEndTests"
+```
+
+```bash
+sg dualsenseclient -c 'EMULATION_INTEGRATION=1 dotnet test tests/DualSenseClient.Tests/DualSenseClient.Tests.csproj --filter "FullyQualifiedName~DualSenseEndToEndTests"'
 ```
 
 Unlike the hardware suites, an attach failure is reported as a test failure because the tests are explicitly opted in.

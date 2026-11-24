@@ -1,6 +1,5 @@
 using System.Net;
 using DualSenseClient.Emulation.Core;
-using DualSenseClient.Emulation.Windows;
 
 namespace DualSenseClient.Emulation;
 
@@ -21,20 +20,21 @@ public sealed class EmulationServerOptions
     public IEmulationLogger? Logger { get; set; }
 
     /// <summary>
-    /// Strategy that attaches exported devices to the local Windows host; <see langword="null"/>
-    /// falls back to <see cref="AttachStrategyFactory"/> and then to the production default of a
-    /// native usbip-win2 VHCI strategy with the installed usbip.exe CLI as fallback. An explicitly
-    /// provided strategy always wins over the factory, which wins over the default composite.
+    /// Strategy that attaches exported devices to the local host; <see langword="null"/> falls
+    /// back to <see cref="AttachStrategyFactory"/> and then to the platform default (the Linux
+    /// helper on Linux; native usbip-win2 VHCI with the installed usbip.exe CLI as fallback on
+    /// Windows). An explicitly provided strategy always wins over the factory, which wins over the
+    /// platform default. The caller keeps ownership of an explicitly provided strategy.
     /// </summary>
     public IUsbIpAttachStrategy? AttachStrategy { get; set; }
 
     /// <summary>
     /// Factory that creates the attach strategy when <see cref="AttachStrategy"/> is
-    /// <see langword="null"/>; <see langword="null"/> selects the production default (native
-    /// usbip-win2 VHCI attach with the installed usbip.exe CLI as fallback). The factory runs
-    /// exactly once, when the <see cref="EmulationServer"/> is constructed. A factory result of
-    /// <see langword="null"/> is an error: construction fails with an
-    /// <see cref="InvalidOperationException"/>.
+    /// <see langword="null"/>; <see langword="null"/> selects the platform default. The factory
+    /// runs exactly once, when the <see cref="EmulationServer"/> is constructed. A factory result
+    /// of <see langword="null"/> is an error: construction fails with an
+    /// <see cref="InvalidOperationException"/>. The caller keeps ownership of the returned
+    /// strategy.
     /// </summary>
     public Func<IUsbIpAttachStrategy>? AttachStrategyFactory { get; set; }
 

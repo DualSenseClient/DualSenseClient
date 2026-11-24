@@ -81,10 +81,81 @@ public sealed class LinuxHelperConnectionTests
             line => line == "HELLO 1" ? "OK 1 0.1.0 revoke=hidraw,evdev fallback=rebind" : "OK 2");
         using LinuxHelperConnection connection = new LinuxHelperConnection(_socketPath);
 
-        Assert.That(connection.TryUsbIpAttach("127.0.0.1", 3241, "1-1", out int? port, out string? error), Is.False);
+        Assert.That(connection.TryUsbIpAttach("127.0.0.1", 3241, "1-1", out int? port, out string? error, out bool rejected), Is.False);
         Assert.That(port, Is.Null);
         Assert.That(error, Does.Contain("helper"));
+        Assert.That(rejected, Is.False, "no request was sent, so there is nothing to clean up");
         Assert.That(server.Requests, Has.None.StartsWith("USBIP"));
+    }
+
+    /// <summary>
+    /// A helper without the USB/IP capability fails attach with the actionable capability detail.
+    /// </summary>
+    [Test]
+    public void TryUsbIpAttach_WithoutCapability_FailsWithCapabilityDetail()
+    {
+        using FakeHidingServer server = FakeHidingServer.Start(
+            _socketPath,
+            line => line == "HELLO 1" ? "OK 1 0.2.0 revoke=hidraw,evdev fallback=rebind" : "OK 2");
+        using LinuxHelperConnection connection = new LinuxHelperConnection(_socketPath);
+
+        Assert.That(connection.TryUsbIpAttach("127.0.0.1", 3241, "1-1", out int? port, out string? error, out bool rejected), Is.False);
+        Assert.That(port, Is.Null);
+        Assert.That(error, Is.EqualTo("The Linux helper cannot perform USB/IP attachment "
+                                      + "(the helper is outdated or the usbip tool is missing); update the helper and install the usbip package for your distribution."));
+        Assert.That(rejected, Is.False, "no request was sent, so there is nothing to clean up");
+        Assert.That(server.Requests, Has.None.StartsWith("USBIP"));
+    }
+
+    /// <summary>
+    /// A helper without the USB/IP capability fails detach with the actionable capability detail.
+    /// </summary>
+    [Test]
+    public void TryUsbIpDetach_WithoutCapability_FailsWithCapabilityDetail()
+    {
+        using FakeHidingServer server = FakeHidingServer.Start(
+            _socketPath,
+            line => line == "HELLO 1" ? "OK 1 0.2.0 revoke=hidraw,evdev fallback=rebind" : "OK");
+        using LinuxHelperConnection connection = new LinuxHelperConnection(_socketPath);
+
+        Assert.That(connection.TryUsbIpDetach("127.0.0.1", 3241, "1-1", out string? error), Is.False);
+        Assert.That(error, Is.EqualTo("The Linux helper cannot perform USB/IP attachment "
+                                      + "(the helper is outdated or the usbip tool is missing); update the helper and install the usbip package for your distribution."));
+        Assert.That(server.Requests, Has.None.StartsWith("USBIP"));
+    }
+
+    /// <summary>
+    /// A helper that drops the USB/IP capability across a reconnect is re-checked: the pending command is not sent.
+    /// </summary>
+    [Test]
+    public void TryUsbIpAttach_AfterReconnectWithoutCapability_DoesNotSendCommand()
+    {
+        int hellos = 0;
+        using FakeHidingServer server = FakeHidingServer.Start(
+            _socketPath,
+            line =>
+            {
+                if (line == "HELLO 1")
+                {
+                    hellos++;
+                    return hellos == 1
+                        ? "OK 1 0.2.0 revoke=hidraw,evdev fallback=rebind usbip=1"
+                        : "OK 1 0.2.0 revoke=hidraw,evdev fallback=rebind";
+                }
+
+                return "OK 2";
+            });
+        using LinuxHelperConnection connection = new LinuxHelperConnection(_socketPath);
+
+        Assume.That(connection.TryConnect(out _), Is.True);
+        server.CloseConnection();
+
+        Assert.That(connection.TryUsbIpAttach("127.0.0.1", 3241, "1-1", out int? port, out string? error, out bool rejected), Is.False);
+        Assert.That(port, Is.Null);
+        Assert.That(error, Is.EqualTo("The Linux helper cannot perform USB/IP attachment "
+                                      + "(the helper is outdated or the usbip tool is missing); update the helper and install the usbip package for your distribution."));
+        Assert.That(rejected, Is.False, "no usable response arrived after the reconnect lost the capability, so the request may have been processed");
+        Assert.That(server.Requests, Has.None.StartsWith("USBIP ATTACH"));
     }
 
     /// <summary>
@@ -102,10 +173,71 @@ public sealed class LinuxHelperConnectionTests
                     : "ERR EINVAL unexpected");
         using LinuxHelperConnection connection = new LinuxHelperConnection(_socketPath);
 
-        Assert.That(connection.TryUsbIpAttach("127.0.0.1", 3241, "1-1", out int? port, out string? error), Is.True);
+        Assert.That(connection.TryUsbIpAttach("127.0.0.1", 3241, "1-1", out int? port, out string? error, out bool rejected), Is.True);
         Assert.That(port, Is.EqualTo(2));
         Assert.That(error, Is.Null);
+        Assert.That(rejected, Is.False);
         Assert.That(server.Requests, Does.Contain("USBIP ATTACH 127.0.0.1 3241 1-1"));
+    }
+
+    /// <summary>
+    /// A lost attach response (the helper attached but its reply never arrived) is
+    /// retried on a fresh connection instead of surfacing a transport error.
+    /// </summary>
+    [Test]
+    public void TryUsbIpAttach_WhenFirstResponseLost_RetriesAndSucceeds()
+    {
+        int attaches = 0;
+        using FakeHidingServer server = FakeHidingServer.Start(
+            _socketPath,
+            line =>
+            {
+                if (line == "HELLO 1")
+                {
+                    return "OK 1 0.2.0 usbip=1";
+                }
+
+                if (line == "USBIP ATTACH 127.0.0.1 3241 1-1")
+                {
+                    attaches++;
+                    return attaches == 1 ? null : "OK 2";
+                }
+
+                return "ERR EINVAL unexpected";
+            });
+        using LinuxHelperConnection connection = new LinuxHelperConnection(_socketPath);
+
+        Assert.That(connection.TryUsbIpAttach("127.0.0.1", 3241, "1-1", out int? port, out string? error, out bool rejected), Is.True);
+        Assert.That(port, Is.EqualTo(2));
+        Assert.That(error, Is.Null);
+        Assert.That(rejected, Is.False);
+        Assert.That(attaches, Is.EqualTo(2), "the lost response is retried once");
+    }
+
+    /// <summary>
+    /// Lost attach responses on both attempts report a transport failure, not a rejection:
+    /// the helper may have attached before each response was lost.
+    /// </summary>
+    [Test]
+    public void TryUsbIpAttach_WhenAllResponsesLost_ReportsTransportFailure()
+    {
+        using FakeHidingServer server = FakeHidingServer.Start(
+            _socketPath,
+            line =>
+            {
+                if (line == "HELLO 1")
+                {
+                    return "OK 1 0.2.0 usbip=1";
+                }
+
+                return line == "USBIP ATTACH 127.0.0.1 3241 1-1" ? null : "ERR EINVAL unexpected";
+            });
+        using LinuxHelperConnection connection = new LinuxHelperConnection(_socketPath);
+
+        Assert.That(connection.TryUsbIpAttach("127.0.0.1", 3241, "1-1", out int? port, out string? error, out bool rejected), Is.False);
+        Assert.That(port, Is.Null);
+        Assert.That(error, Is.Not.Null.And.Not.Empty);
+        Assert.That(rejected, Is.False, "no usable response arrived, so the caller must clean up");
     }
 
     /// <summary>
@@ -119,9 +251,10 @@ public sealed class LinuxHelperConnectionTests
             line => line == "HELLO 1" ? "OK 1 0.2.0 usbip=1" : "ERR EBUSY busy");
         using LinuxHelperConnection connection = new LinuxHelperConnection(_socketPath);
 
-        Assert.That(connection.TryUsbIpAttach("127.0.0.1", 3241, "1-1", out int? port, out string? error), Is.False);
+        Assert.That(connection.TryUsbIpAttach("127.0.0.1", 3241, "1-1", out int? port, out string? error, out bool rejected), Is.False);
         Assert.That(port, Is.Null);
         Assert.That(error, Does.Contain("EBUSY"));
+        Assert.That(rejected, Is.True, "an explicit helper rejection needs no cleanup");
     }
 
     /// <summary>

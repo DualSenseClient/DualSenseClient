@@ -40,7 +40,7 @@ static bool read_target(char* target, size_t size)
     int fd = open(HIDING_LAUNCH_CONFIG, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0)
     {
-        fprintf(stderr, "launch: cannot open %s: %s; rerun the hiding installer with --app-path\n",
+        fprintf(stderr, "launch: cannot open %s: %s; rerun the Linux helper installer with --app-path\n",
                 HIDING_LAUNCH_CONFIG, strerror(errno));
         return false;
     }
@@ -62,7 +62,7 @@ static bool read_target(char* target, size_t size)
     if (fgets(target, (int)size, config) == NULL)
     {
         fclose(config);
-        fprintf(stderr, "launch: %s is empty; rerun the hiding installer with --app-path\n",
+        fprintf(stderr, "launch: %s is empty; rerun the Linux helper installer with --app-path\n",
                 HIDING_LAUNCH_CONFIG);
         return false;
     }
@@ -77,7 +77,7 @@ static bool read_target(char* target, size_t size)
 
     if (length == 0)
     {
-        fprintf(stderr, "launch: %s is empty; rerun the hiding installer with --app-path\n",
+        fprintf(stderr, "launch: %s is empty; rerun the Linux helper installer with --app-path\n",
                 HIDING_LAUNCH_CONFIG);
         return false;
     }
@@ -90,7 +90,7 @@ static bool read_target(char* target, size_t size)
 
     if (target[0] != '/')
     {
-        fprintf(stderr, "launch: %s must contain an absolute path; rerun the hiding installer\n",
+        fprintf(stderr, "launch: %s must contain an absolute path; rerun the Linux helper installer\n",
                 HIDING_LAUNCH_CONFIG);
         return false;
     }

@@ -4,6 +4,7 @@
 
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <grp.h>
 #include <limits.h>
 #include <poll.h>
@@ -15,6 +16,7 @@
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/un.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -25,6 +27,10 @@
 #define HIDING_MAX_REFS 32
 #define HIDING_READ_BUFFER 4096
 #define HIDING_GRACE_SECONDS 5
+
+// Upper bound for the USB/IP capability probe behind HELLO: resolving and
+// running "usbip version" must never stall the single-threaded event loop.
+#define USBIP_PROBE_TIMEOUT_MS 1000
 
 struct client_state
 {
@@ -512,6 +518,94 @@ static bool parse_usbip_arguments(char* line, const char* command, const char** 
     return strtok_r(NULL, " \t", &save) == NULL;
 }
 
+static bool usbip_capability_available(void)
+{
+    const char* path = getenv("PATH");
+    if (path == NULL || path[0] == '\0')
+    {
+        return false;
+    }
+
+    char resolved[PATH_MAX];
+    const char* cursor = path;
+    bool found = false;
+    while (!found)
+    {
+        const char* separator = strchr(cursor, ':');
+        size_t length = separator != NULL ? (size_t)(separator - cursor) : strlen(cursor);
+        // Empty components would resolve through the current working directory,
+        // which a privileged helper must never do.
+        if (length > 0)
+        {
+            int written = snprintf(resolved, sizeof(resolved), "%.*s/usbip", (int)length,
+                                   cursor);
+            if (written > 0 && (size_t)written < sizeof(resolved)
+                && access(resolved, X_OK) == 0)
+            {
+                found = true;
+            }
+        }
+
+        if (separator == NULL)
+        {
+            break;
+        }
+
+        cursor = separator + 1;
+    }
+
+    if (!found)
+    {
+        return false;
+    }
+
+    pid_t child = fork();
+    if (child < 0)
+    {
+        return false;
+    }
+
+    if (child == 0)
+    {
+        int devnull = open("/dev/null", O_WRONLY);
+        if (devnull >= 0)
+        {
+            dup2(devnull, STDOUT_FILENO);
+            dup2(devnull, STDERR_FILENO);
+            if (devnull > STDERR_FILENO)
+            {
+                close(devnull);
+            }
+        }
+
+        execl(resolved, "usbip", "version", (char*)NULL);
+        _exit(127);
+    }
+
+    for (int elapsed = 0; elapsed < USBIP_PROBE_TIMEOUT_MS; elapsed += 10)
+    {
+        int status = 0;
+        pid_t done = waitpid(child, &status, WNOHANG);
+        if (done == child)
+        {
+            return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+        }
+
+        struct timespec delay;
+        delay.tv_sec = 0;
+        delay.tv_nsec = 10 * 1000 * 1000;
+        nanosleep(&delay, NULL);
+    }
+
+    kill(child, SIGKILL);
+    int status = 0;
+    while (waitpid(child, &status, 0) < 0 && errno == EINTR)
+    {
+    }
+
+    return false;
+}
+
 static bool handle_usbip_attach(struct client_state* client, char* line)
 {
     const char* host = NULL;
@@ -581,9 +675,10 @@ static bool handle_line(struct client_state* client, char* line)
     if (strcmp(line, "HELLO 1") == 0)
     {
         char response[128];
+        const char* usbip = usbip_capability_available() ? " usbip=1" : "";
         int written = snprintf(response, sizeof(response),
-                               "OK 1 %s revoke=hidraw,evdev fallback=rebind usbip=1",
-                               HIDING_HELPER_VERSION);
+                               "OK 1 %s revoke=hidraw,evdev fallback=rebind%s",
+                               HIDING_HELPER_VERSION, usbip);
         return written > 0 && (size_t)written < sizeof(response) && send_line(client->fd, response);
     }
 

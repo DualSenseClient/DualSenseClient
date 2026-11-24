@@ -87,6 +87,19 @@ public sealed class VirtualControllerSlot
     public string DirectApp = string.Empty;
 
     /// <summary>
+    /// The direct-audio source a start failure was already warned about. Repeat failures for
+    /// the same source and application stay at Debug so a persistently silent selection does
+    /// not warn every retry; a new selection warns once again.
+    /// </summary>
+    public EmulationAudioSource DirectAudioWarnedSource = EmulationAudioSource.ControllerEndpoint;
+
+    /// <summary>
+    /// The application a direct-audio start failure was already warned about. Only meaningful
+    /// together with <see cref="DirectAudioWarnedSource"/>.
+    /// </summary>
+    public string DirectAudioWarnedApp = string.Empty;
+
+    /// <summary>
     /// The Emulation persona while a creation is in flight or committed.
     /// </summary>
     public VirtualUsbDevice? Persona;

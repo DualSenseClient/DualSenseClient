@@ -77,7 +77,7 @@ dotnet test tests/DualSenseClient.Tests/DualSenseClient.Tests.csproj --filter "F
 $env:DUALSENSE_HARDWARE = "1"
 dotnet test tests/DualSenseClient.Tests/DualSenseClient.Tests.csproj --filter "FullyQualifiedName~DualSenseBluetoothAudioHardwareTests"
 
-# USB/IP emulation (requires usbip-win2; close the app first)
+# USB/IP emulation (Windows: usbip-win2; Linux: Linux helper + usbip; close the app first)
 $env:EMULATION_INTEGRATION = "1"
 dotnet test tests/DualSenseClient.Tests/DualSenseClient.Tests.csproj --filter "FullyQualifiedName~DualSenseEndToEndTests"
 ```
@@ -233,7 +233,7 @@ Run the checks that match the change, then the full gate:
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | Any code change                  | `dotnet build DualSenseClient.sln`, focused tests, then the full test suite, `python scripts/lint.py --changed`         |
 | Controllers / protocol / reports | Focused tests under `tests/DualSenseClient.Tests/Controllers/DualSense/`; report byte changes need report tests         |
-| Emulation / USB/IP               | Tests under `tests/DualSenseClient.Tests/Emulation/`; optionally `EMULATION_INTEGRATION=1` when usbip-win2 is available |
+| Emulation / USB/IP               | Tests under `tests/DualSenseClient.Tests/Emulation/`; optionally `EMULATION_INTEGRATION=1` when the platform USB/IP backend is available |
 | GUI / AXAML                      | Build and, when the environment supports it, run the app; verify the affected theme, localization, and visual behavior  |
 | Settings / profiles              | Settings tests; verify existing config files still load and backups remain valid                                        |
 | Localization                     | `python scripts/sync_localization.py` and `python scripts/check_localization.py`                                        |

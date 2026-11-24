@@ -2,10 +2,10 @@ using System.Globalization;
 using System.Net;
 using DualSenseClient.Core.Linux;
 using DualSenseClient.Emulation.Core;
-using DualSenseClient.Emulation.Linux;
 using DualSenseClient.Emulation.Devices.DualSense;
 using DualSenseClient.Emulation.Devices.DualShock4;
 using DualSenseClient.Emulation.Devices.Xbox360;
+using DualSenseClient.Emulation.Linux;
 using DualSenseClient.Emulation.UsbIp;
 using DualSenseClient.Emulation.Windows;
 
@@ -13,9 +13,9 @@ namespace DualSenseClient.Emulation;
 
 /// <summary>
 /// Public facade over the Emulation engine: exports persona devices (DualSense, DualShock 4 and
-/// Xbox 360) over the <see cref="UsbIpServer"/> and attaches them to the local Windows host through an
-/// <see cref="IUsbIpAttachStrategy"/> (native usbip-win2 VHCI attach with the installed usbip.exe
-/// as fallback by default). Devices are registered
+/// Xbox 360) over the <see cref="UsbIpServer"/> and attaches them to the local host through an
+/// <see cref="IUsbIpAttachStrategy"/> (the Linux helper on Linux; native usbip-win2 VHCI attach
+/// with the installed usbip.exe as fallback on Windows). Devices are registered
 /// under auto-assigned USB/IP bus ids of the form "&lt;busnum&gt;-1" starting at "1-1", and the
 /// facade tracks the attach state of every device so a repeated attach or a detach of a device that
 /// is not attached is answered without asking the strategy again. The facade is a thin composition:
@@ -28,6 +28,9 @@ public sealed class EmulationServer : IDisposable
 
     /// <summary>Strategy that attaches and detaches exported devices on the local host.</summary>
     private readonly IUsbIpAttachStrategy _attachStrategy;
+
+    /// <summary>Whether the facade created the strategy and must dispose it.</summary>
+    private readonly bool _ownsAttachStrategy;
 
     /// <summary>Logging seam handed to the persona devices so subscriber faults stay observable.</summary>
     private readonly IEmulationLogger? _logger;
@@ -68,7 +71,34 @@ public sealed class EmulationServer : IDisposable
         };
         _server = new UsbIpServer(serverOptions);
         _logger = options.Logger;
-        _attachStrategy = ResolveAttachStrategy(options);
+        _attachStrategy = ResolveAttachStrategy(options, out _ownsAttachStrategy);
+    }
+
+    /// <summary>
+    /// Initializes the facade with an explicit attach strategy and ownership flag, bypassing
+    /// <see cref="ResolveAttachStrategy"/>; the disposal of owned strategies is covered through
+    /// this seam.
+    /// </summary>
+    /// <param name="options">Facade configuration; copied at construction.</param>
+    /// <param name="attachStrategy">Attach strategy every attach and detach call is forwarded to.</param>
+    /// <param name="ownsAttachStrategy">Whether the facade must dispose <paramref name="attachStrategy"/>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> or <paramref name="attachStrategy"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="EmulationServerOptions.InterruptInterval"/> is not positive.</exception>
+    internal EmulationServer(EmulationServerOptions options, IUsbIpAttachStrategy attachStrategy, bool ownsAttachStrategy)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(attachStrategy);
+        UsbIpServerOptions serverOptions = new UsbIpServerOptions
+        {
+            ListenEndPoint = options.ListenEndPoint,
+            Logger = options.Logger,
+            TimeProvider = options.TimeProvider,
+            InterruptInterval = options.InterruptInterval
+        };
+        _server = new UsbIpServer(serverOptions);
+        _logger = options.Logger;
+        _attachStrategy = attachStrategy;
+        _ownsAttachStrategy = ownsAttachStrategy;
     }
 
     /// <summary>Endpoint the USB/IP listener is actually bound to; read <see cref="IPEndPoint.Port"/> to learn the port of a port-0 bind.</summary>
@@ -320,35 +350,45 @@ public sealed class EmulationServer : IDisposable
         }
 
         _server.Dispose();
+        if (_ownsAttachStrategy && _attachStrategy is IDisposable disposable)
+        {
+            disposable.Dispose();
+        }
     }
 
     /// <summary>
     /// Resolves the attach strategy once, at construction: an explicit
     /// <see cref="EmulationServerOptions.AttachStrategy"/> wins over
-    /// <see cref="EmulationServerOptions.AttachStrategyFactory"/>, which wins over the production
-    /// default composition of the native usbip-win2 VHCI strategy with the usbip.exe CLI as
-    /// fallback. Resolving once keeps any per-bus-id bookkeeping of the chosen strategy (e.g. the
-    /// fallback composition's winner map) steady across attach and detach calls.
+    /// <see cref="EmulationServerOptions.AttachStrategyFactory"/>, which wins over the platform
+    /// default (the Linux helper on Linux, the native usbip-win2 VHCI strategy with the usbip.exe
+    /// CLI as fallback on Windows, and an unsupported strategy elsewhere). Resolving once keeps any
+    /// per-bus-id bookkeeping of the chosen strategy (e.g. the fallback composition's winner map)
+    /// steady across attach and detach calls. A default strategy is owned by the facade; an
+    /// explicit or factory-provided strategy remains owned by the caller.
     /// </summary>
     /// <param name="options">Facade configuration carrying the strategy, the factory and the logger.</param>
+    /// <param name="ownsStrategy">Whether the facade must dispose the returned strategy.</param>
     /// <returns>Strategy every attach and detach call of the facade is forwarded to.</returns>
     /// <exception cref="InvalidOperationException">
     /// <see cref="EmulationServerOptions.AttachStrategyFactory"/> was configured but returned <see langword="null"/>.
     /// </exception>
-    private static IUsbIpAttachStrategy ResolveAttachStrategy(EmulationServerOptions options)
+    internal static IUsbIpAttachStrategy ResolveAttachStrategy(EmulationServerOptions options, out bool ownsStrategy)
     {
         if (options.AttachStrategy != null)
         {
+            ownsStrategy = false;
             return options.AttachStrategy;
         }
 
         if (options.AttachStrategyFactory != null)
         {
+            ownsStrategy = false;
             return options.AttachStrategyFactory.Invoke()
                    ?? throw new InvalidOperationException(
                        "The AttachStrategyFactory configured on the EmulationServerOptions returned null; it must return an attach strategy.");
         }
 
+        ownsStrategy = true;
         if (OperatingSystem.IsLinux())
         {
             return new LinuxHelperUsbIpAttachStrategy(

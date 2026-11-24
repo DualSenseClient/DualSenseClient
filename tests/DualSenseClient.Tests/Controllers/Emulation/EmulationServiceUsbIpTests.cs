@@ -10,10 +10,13 @@ using DualSenseClient.Controllers.DualSense.Input;
 using DualSenseClient.Controllers.DualSense.Output;
 using DualSenseClient.Controllers.Emulation;
 using DualSenseClient.Controllers.SpecialActions;
+using DualSenseClient.Core.Linux;
+using DualSenseClient.Emulation.Linux;
 using DualSenseClient.Hid;
 using DualSenseClient.Settings;
 using DualSenseClient.Settings.Sections;
 using DualSenseClient.Tests.Emulation.TestSupport;
+using DualSenseClient.Tests.HidHide.TestSupport;
 using DualSenseClient.Emulation;
 using DualSenseClient.Emulation.Core;
 using DualSenseClient.Emulation.UsbIp;
@@ -38,7 +41,10 @@ namespace DualSenseClient.Tests.Controllers.Emulation;
 /// strategy (the P2 test pattern) and a fake HID enumerator, so no native library, no USB/IP
 /// driver and no real attachment is involved.
 /// </remarks>
+// This fixture mutates the shared EmulationService.IsAvailableTestOverride static, so it must
+// not run in parallel with the other fixture touching the same override.
 [TestFixture]
+[NonParallelizable]
 public sealed class EmulationServiceUsbIpTests
 {
     /// <summary>HID path the fake enumerator serves for the attached virtual device.</summary>
@@ -130,6 +136,7 @@ public sealed class EmulationServiceUsbIpTests
         _specialActions?.Dispose();
         _tracker?.Dispose();
         _enumerator?.Dispose();
+        _attachStrategy?.Dispose();
 
         foreach (EmulationServer server in _servers)
         {
@@ -170,6 +177,21 @@ public sealed class EmulationServiceUsbIpTests
         {
             ListenEndPoint = listenEndPoint,
             AttachStrategyFactory = () => _attachStrategy,
+            Logger = _emulationLogger
+        });
+        _servers.Add(server);
+        return server;
+    }
+
+    /// <summary>
+    /// Creates a fresh server per call on a free loopback port with an explicit attach strategy.
+    /// </summary>
+    private EmulationServer CreateEmulationServer(IUsbIpAttachStrategy strategy)
+    {
+        EmulationServer server = new EmulationServer(new EmulationServerOptions
+        {
+            ListenEndPoint = new IPEndPoint(IPAddress.Loopback, 0),
+            AttachStrategy = strategy,
             Logger = _emulationLogger
         });
         _servers.Add(server);
@@ -257,6 +279,65 @@ public sealed class EmulationServiceUsbIpTests
     /// <paramref name="device"/>. The entry type is a private nested class, so its audio state is
     /// read and driven through reflection exactly like the service's own code would.
     /// </summary>
+    /// <summary>
+    /// A scripted <see cref="IForwardedAudioCapture"/> standing in for the PipeWire application
+    /// capture: starts fail until <see cref="FailStarts"/> is cleared, so retry tests can stage
+    /// a stream that appears after the first failed attempt without a PipeWire graph.
+    /// </summary>
+    private sealed class ScriptedApplicationCapture : IForwardedAudioCapture
+    {
+        private volatile bool _failStarts = true;
+        private volatile int _startCount;
+        private volatile bool _isActive;
+
+        /// <summary>
+        /// Whether <see cref="Start"/> reports failure. Cleared when the staged stream appears.
+        /// </summary>
+        public bool FailStarts
+        {
+            get
+            {
+                return _failStarts;
+            }
+
+            set
+            {
+                _failStarts = value;
+            }
+        }
+
+        /// <summary>
+        /// How often <see cref="Start"/> was invoked.
+        /// </summary>
+        public int StartCount
+        {
+            get
+            {
+                return _startCount;
+            }
+        }
+
+        /// <inheritdoc/>
+        public bool IsActive
+        {
+            get
+            {
+                return _isActive;
+            }
+        }
+
+        /// <inheritdoc/>
+        public bool Start()
+        {
+            _startCount++;
+            _isActive = !_failStarts;
+            return _isActive;
+        }
+
+        /// <inheritdoc/>
+        public void Stop() => _isActive = false;
+    }
+
     private object GetEntry(PhysicalDualSense device)
     {
         FieldInfo entriesField = typeof(EmulationService).GetField("_entries", BindingFlags.NonPublic | BindingFlags.Instance)!;
@@ -279,6 +360,16 @@ public sealed class EmulationServiceUsbIpTests
         _controllerInfo.SaveEmulationSettings(null, device.Info.Path, settings);
         _service.Refresh();
 
+        WaitForRefreshQuiescence();
+    }
+
+    /// <summary>
+    /// Waits until the background refresh worker triggered by a settings save has finished,
+    /// so the assertions observe the settled state rather than a mid-flight
+    /// suspend/cutover window.
+    /// </summary>
+    private void WaitForRefreshQuiescence()
+    {
         WaitUntil(() => ReadField<int>(_service, "_refreshRunning") == 0
                         && ReadField<int>(_service, "_refreshPending") == 0,
             "the background refresh to settle the failed activation");
@@ -349,6 +440,30 @@ public sealed class EmulationServiceUsbIpTests
         }
 
         return packet;
+    }
+
+    [Test]
+    public void Creation_RegistersInputForwardingBeforeExposingTheVirtualController()
+    {
+        PhysicalDualSense device = CreateDevice("input-forwarding-order", ConnectionType.Bluetooth);
+        SetStoredSettings(device, EmulationMode.DualSense);
+        _enumerator.VirtualDevices.Add(CreateVirtualDeviceInfo(VirtualDevicePath, 0x054C, 0x0CE6));
+        _tracker.TrackController(device);
+
+        _service.Start();
+        WaitForRunning(device);
+
+        object entry = GetEntry(device);
+        ConcurrentDictionary<PhysicalDualSense, byte> forwarding =
+            ReadField<ConcurrentDictionary<PhysicalDualSense, byte>>(_service, "_inputForwardingDevices");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ReadField<IVirtualController?>(entry, "Virtual"), Is.Not.Null,
+                "the creation exposes a virtual controller once running");
+            Assert.That(forwarding.ContainsKey(device), Is.True,
+                "input forwarding is registered no later than the virtual controller, so an early input event is forwarded instead of dropped");
+        });
     }
 
     [TestCase(EmulationMode.DualSense, DualSenseVariant.Standard, DualShock4Variant.V2, (ushort)0x054C, (ushort)0x0CE6)]
@@ -564,8 +679,8 @@ public sealed class EmulationServiceUsbIpTests
         Assert.Multiple(() =>
         {
             Assert.That(status.Running, Is.False);
-            Assert.That(status.Detail, Is.EqualTo(
-                "The emulation server could not create the virtual device. Check the emulation logs; USB/IP must be installed for auto-attachment"));
+            Assert.That(status.Detail, Is.EqualTo("synthetic attach failure"),
+                "the helper's actionable failure detail is surfaced to the UI");
             Assert.That(_attachStrategy.AttachCallCount, Is.EqualTo(2), "creation is retried once");
             Assert.That(_attachStrategy.AttachCalls[0].BusId, Is.EqualTo("1-1"));
             Assert.That(_attachStrategy.AttachCalls[1].BusId, Is.EqualTo("1-1"),
@@ -574,6 +689,55 @@ public sealed class EmulationServiceUsbIpTests
                 "each failed attach is force-detached before the persona is removed");
             Assert.That(_virtualFactory.Creations, Has.Count.EqualTo(2), "every attempt uses a fresh persona");
         });
+    }
+
+    /// <summary>
+    /// A helper that does not advertise the USB/IP capability fails creation with the actionable
+    /// capability detail instead of a generic attach error.
+    /// </summary>
+    [Test]
+    [Platform("Linux")]
+    public void Creation_HelperWithoutUsbIpCapability_SurfacesCapabilityDetail()
+    {
+        string socketDir = Path.Combine(Path.GetTempPath(), $"EmulationServiceCapabilityTests_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(socketDir);
+        string socketPath = Path.Combine(socketDir, "helper.sock");
+        using FakeHidingServer helper = FakeHidingServer.Start(
+            socketPath,
+            line => line == "HELLO 1" ? "OK 1 0.1.0 revoke=hidraw,evdev fallback=rebind" : "ERR EINVAL unexpected");
+        LinuxHelperConnection connection = new LinuxHelperConnection(socketPath);
+        LinuxHelperUsbIpAttachStrategy strategy = new LinuxHelperUsbIpAttachStrategy(connection, _emulationLogger);
+        try
+        {
+            _service.Dispose();
+            _service = CreateService(() => CreateEmulationServer(strategy));
+            PhysicalDualSense device = CreateDevice("helper-no-usbip", ConnectionType.Bluetooth);
+            SetStoredSettings(device, EmulationMode.DualSense);
+            _tracker.TrackController(device);
+
+            _service.Start();
+            WaitForFailure(device);
+
+            EmulationStatus status = _service.GetStatus(device);
+            Assert.Multiple(() =>
+            {
+                Assert.That(status.Running, Is.False);
+                Assert.That(status.Detail, Does.Contain("helper"));
+                Assert.That(status.Detail, Does.Contain("usbip"));
+            });
+        }
+        finally
+        {
+            strategy.Dispose();
+            try
+            {
+                Directory.Delete(socketDir, true);
+            }
+            catch
+            {
+                // Cleanup is best-effort.
+            }
+        }
     }
 
     [Test]
@@ -1097,6 +1261,173 @@ public sealed class EmulationServiceUsbIpTests
 
         _service.Refresh();
         AssertFallbackDrivesAudio(entry, fallback, forwarder);
+    }
+
+    [Test]
+    public void FailedApplicationStart_RetriesUntilALateStreamIsPickedUp()
+    {
+        Assume.That(OperatingSystem.IsLinux(), "the scripted application capture replaces the Linux PipeWire capture");
+        PhysicalDualSense device = CreateDevice("audio-app-retry", ConnectionType.Bluetooth);
+        SetStoredSettings(device, EmulationMode.DualSense);
+        _enumerator.VirtualDevices.Add(CreateVirtualDeviceInfo(VirtualDevicePath, 0x054C, 0x0CE6));
+        _tracker.TrackController(device);
+
+        _service.Start();
+        WaitForRunning(device);
+
+        object entry = GetEntry(device);
+        IDisposable? fallback = ReadField<IDisposable?>(entry, "Capture");
+        DualSenseAudioForwarder? forwarder = ReadField<DualSenseAudioForwarder?>(entry, "Forwarder");
+        Assert.Multiple(() =>
+        {
+            Assert.That(fallback, Is.TypeOf<EmulationDualSenseAudioCapture>(), "the test needs a live fallback capture");
+            Assert.That(forwarder, Is.Not.Null);
+        });
+
+        // No PipeWire graph is involved: the scripted capture fails first, then succeeds once
+        // the program starts rendering. The retry must pick that up without any Refresh call.
+        ScriptedApplicationCapture scripted = new ScriptedApplicationCapture();
+        _service.DirectRetryDelay = TimeSpan.FromMilliseconds(50);
+        _service.ApplicationCaptureFactory = (_, _) => scripted;
+
+        SwitchAudioSourceToApplication(device, "/test/late-stream-app");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ReadField<bool>(entry, "DirectAudioActive"), Is.False, "the first attempt fails while the app is silent");
+            Assert.That(scripted.StartCount, Is.GreaterThanOrEqualTo(1), "the first attempt ran and scheduled a retry");
+        });
+
+        scripted.FailStarts = false;
+        WaitUntil(() => ReadField<bool>(entry, "DirectAudioActive"), "the retry to pick up the late stream");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scripted.StartCount, Is.GreaterThanOrEqualTo(3), "a retry re-ran the activation without any Refresh");
+            Assert.That(ReadField<IForwardedAudioCapture?>(entry, "DirectCapture"), Is.SameAs(scripted));
+            Assert.That(ReadField<IDisposable?>(entry, "Capture"), Is.SameAs(fallback));
+            Assert.That((fallback as IVirtualAudioCapture)?.IsSuspended, Is.True, "the direct source owns the ring now");
+            Assert.That(ReadField<DualSenseAudioForwarder?>(entry, "Forwarder"), Is.SameAs(forwarder),
+                "the forwarder is reused instead of being torn down");
+            Assert.That(forwarder?.IsDisposed, Is.False);
+        });
+    }
+
+    [Test]
+    public void FailedApplicationStart_WarnsOnceWhileSelectionPersists()
+    {
+        Assume.That(OperatingSystem.IsLinux(), "the scripted application capture replaces the Linux PipeWire capture");
+        PhysicalDualSense device = CreateDevice("audio-app-warn-once", ConnectionType.Bluetooth);
+        SetStoredSettings(device, EmulationMode.DualSense);
+        _enumerator.VirtualDevices.Add(CreateVirtualDeviceInfo(VirtualDevicePath, 0x054C, 0x0CE6));
+        _tracker.TrackController(device);
+
+        _service.Start();
+        WaitForRunning(device);
+
+        object entry = GetEntry(device);
+        Assert.That(ReadField<IDisposable?>(entry, "Capture"), Is.TypeOf<EmulationDualSenseAudioCapture>(),
+            "the test needs a live fallback capture");
+
+        ScriptedApplicationCapture scripted = new ScriptedApplicationCapture();
+        _service.DirectRetryDelay = TimeSpan.FromMilliseconds(50);
+        _service.ApplicationCaptureFactory = (_, _) => scripted;
+
+        SwitchAudioSourceToApplication(device, "/test/warn-once-app");
+        WaitUntil(() => scripted.StartCount >= 3, "the retry to re-run the failed activation");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ReadField<EmulationAudioSource>(entry, "DirectAudioWarnedSource"), Is.EqualTo(EmulationAudioSource.Application));
+            Assert.That(ReadField<string>(entry, "DirectAudioWarnedApp"), Is.EqualTo("/test/warn-once-app"),
+                "the first failure warns once and the retries stay quiet for the same selection");
+        });
+
+        SwitchAudioSourceToApplication(device, "/test/warn-again-app");
+        WaitUntil(() => ReadField<string>(entry, "DirectAudioWarnedApp") == "/test/warn-again-app",
+            "the new selection to warn once again");
+
+        scripted.FailStarts = false;
+        WaitUntil(() => ReadField<bool>(entry, "DirectAudioActive"), "the retry to pick up the late stream");
+
+        Assert.That(ReadField<string>(entry, "DirectAudioWarnedApp"), Is.Empty,
+            "a successful start clears the warned selection");
+    }
+
+    [Test]
+    public void AbandonedApplicationRetry_StaysCancelledAfterSourceChange()
+    {
+        Assume.That(OperatingSystem.IsLinux(), "the scripted application capture replaces the Linux PipeWire capture");
+        PhysicalDualSense device = CreateDevice("audio-app-abandoned", ConnectionType.Bluetooth);
+        SetStoredSettings(device, EmulationMode.DualSense);
+        _enumerator.VirtualDevices.Add(CreateVirtualDeviceInfo(VirtualDevicePath, 0x054C, 0x0CE6));
+        _tracker.TrackController(device);
+
+        _service.Start();
+        WaitForRunning(device);
+
+        object entry = GetEntry(device);
+        IDisposable? fallback = ReadField<IDisposable?>(entry, "Capture");
+        DualSenseAudioForwarder? forwarder = ReadField<DualSenseAudioForwarder?>(entry, "Forwarder");
+        Assert.Multiple(() =>
+        {
+            Assert.That(fallback, Is.TypeOf<EmulationDualSenseAudioCapture>(), "the test needs a live fallback capture");
+            Assert.That(forwarder, Is.Not.Null);
+        });
+
+        ScriptedApplicationCapture scripted = new ScriptedApplicationCapture();
+        _service.DirectRetryDelay = TimeSpan.FromMilliseconds(50);
+        _service.ApplicationCaptureFactory = (_, _) => scripted;
+
+        SwitchAudioSourceToApplication(device, "/test/abandoned-app");
+        Assert.That(scripted.StartCount, Is.GreaterThanOrEqualTo(1), "the first attempt failed and scheduled a retry");
+
+        EmulationSettings settings = _controllerInfo.GetEmulationSettings(null, device.Info.Path);
+        settings.Forward.AudioSource = EmulationAudioSource.ControllerEndpoint;
+        _controllerInfo.SaveEmulationSettings(null, device.Info.Path, settings);
+        _service.Refresh();
+        WaitForRefreshQuiescence();
+
+        int attempts = scripted.StartCount;
+        Thread.Sleep(300);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scripted.StartCount, Is.EqualTo(attempts), "no retry fires after the source changed");
+            Assert.That(ReadField<bool>(entry, "DirectAudioActive"), Is.False);
+            Assert.That(ReadField<IDisposable?>(entry, "Capture"), Is.SameAs(fallback));
+            Assert.That((fallback as IVirtualAudioCapture)?.IsSuspended, Is.False);
+        });
+    }
+
+    [Test]
+    public void PendingApplicationRetry_DoesNotFireAfterDisposal()
+    {
+        Assume.That(OperatingSystem.IsLinux(), "the scripted application capture replaces the Linux PipeWire capture");
+        PhysicalDualSense device = CreateDevice("audio-app-disposed", ConnectionType.Bluetooth);
+        SetStoredSettings(device, EmulationMode.DualSense);
+        _enumerator.VirtualDevices.Add(CreateVirtualDeviceInfo(VirtualDevicePath, 0x054C, 0x0CE6));
+        _tracker.TrackController(device);
+
+        _service.Start();
+        WaitForRunning(device);
+
+        object entry = GetEntry(device);
+        Assert.That(ReadField<IDisposable?>(entry, "Capture"), Is.TypeOf<EmulationDualSenseAudioCapture>(),
+            "the test needs a live fallback capture");
+
+        ScriptedApplicationCapture scripted = new ScriptedApplicationCapture();
+        _service.DirectRetryDelay = TimeSpan.FromMilliseconds(50);
+        _service.ApplicationCaptureFactory = (_, _) => scripted;
+
+        SwitchAudioSourceToApplication(device, "/test/disposed-app");
+        Assert.That(scripted.StartCount, Is.GreaterThanOrEqualTo(1), "the first attempt failed and scheduled a retry");
+
+        _service.Dispose();
+        int attempts = scripted.StartCount;
+        Thread.Sleep(300);
+
+        Assert.That(scripted.StartCount, Is.EqualTo(attempts), "no retry fires after disposal");
     }
 
     [Test]

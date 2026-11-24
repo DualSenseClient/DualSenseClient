@@ -14,9 +14,10 @@ internal sealed class FakeHidingServer : IDisposable
     private readonly Socket _listener;
 
     /// <summary>
-    /// Produces a response for each request line.
+    /// Produces a response for each request line, or <see langword="null"/> to drop the
+    /// connection without responding (simulating a lost response).
     /// </summary>
-    private readonly Func<string, string> _responder;
+    private readonly Func<string, string?> _responder;
 
     /// <summary>
     /// Cancels the accept loop.
@@ -57,16 +58,16 @@ internal sealed class FakeHidingServer : IDisposable
     /// Starts a server on the given Unix socket path.
     /// </summary>
     /// <param name="socketPath">Socket path to listen on.</param>
-    /// <param name="responder">Response producer.</param>
+    /// <param name="responder">Response producer, or <see langword="null"/> to drop the connection.</param>
     /// <returns>The running server.</returns>
-    public static FakeHidingServer Start(string socketPath, Func<string, string> responder) => new FakeHidingServer(socketPath, responder);
+    public static FakeHidingServer Start(string socketPath, Func<string, string?> responder) => new FakeHidingServer(socketPath, responder);
 
     /// <summary>
     /// Binds the socket and starts accepting connections.
     /// </summary>
     /// <param name="socketPath">Socket path.</param>
     /// <param name="responder">Response producer.</param>
-    private FakeHidingServer(string socketPath, Func<string, string> responder)
+    private FakeHidingServer(string socketPath, Func<string, string?> responder)
     {
         _socketPath = socketPath;
         _responder = responder;
@@ -179,7 +180,13 @@ internal sealed class FakeHidingServer : IDisposable
                             _requests.Add(line);
                         }
 
-                        writer.WriteLine(_responder(line));
+                        string? response = _responder(line);
+                        if (response is null)
+                        {
+                            break;
+                        }
+
+                        writer.WriteLine(response);
                     }
                 }
             }

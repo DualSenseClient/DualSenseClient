@@ -83,9 +83,9 @@ public abstract class ServiceConfigurator
 
         // Emulation engine: one server for the engine's lifetime. The factory builds a fresh server
         // (never a reused one) with the app-logger bridge for the engine's own logs and the
-        // default attach strategy (native usbip-win2 VHCI with the usbip.exe CLI as fallback).
-        // TryAttach passes the bound endpoint (address and port) to the attach strategy, so
-        // nothing else assumes the default port.
+        // platform default attach strategy (the Linux helper on Linux, native usbip-win2 VHCI with
+        // the usbip.exe CLI as fallback on Windows). TryAttach passes the bound endpoint (address
+        // and port) to the attach strategy, so nothing else assumes the default port.
         services.AddSingleton<Func<EmulationServer>>(_ => () => new EmulationServer(new EmulationServerOptions
         {
             ListenEndPoint = new IPEndPoint(IPAddress.Loopback, 3242),

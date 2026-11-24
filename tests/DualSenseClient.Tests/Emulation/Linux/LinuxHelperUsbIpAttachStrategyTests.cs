@@ -79,10 +79,10 @@ public sealed class LinuxHelperUsbIpAttachStrategyTests
     }
 
     /// <summary>
-    /// A failed attach is cleaned up for the same endpoint.
+    /// A rejected attach never attached anything, so no cleanup detach is sent.
     /// </summary>
     [Test]
-    public void TryAttach_Failure_CleansUpSameEndpoint()
+    public void TryAttach_RejectedRequest_DoesNotSendDetach()
     {
         FakeLinuxHelperConnection connection = new FakeLinuxHelperConnection
         {
@@ -94,10 +94,34 @@ public sealed class LinuxHelperUsbIpAttachStrategyTests
 
         Assert.That(strategy.TryAttach("127.0.0.1", 3241, "1-1", out string? error), Is.False);
         Assert.That(error, Is.EqualTo("EBUSY synthetic"));
-        Assert.That(connection.DetachCallCount, Is.EqualTo(1));
-        Assert.That(connection.DetachCalls[0].Host, Is.EqualTo("127.0.0.1"));
-        Assert.That(connection.DetachCalls[0].Port, Is.EqualTo(3241));
-        Assert.That(connection.DetachCalls[0].BusId, Is.EqualTo("1-1"));
+        Assert.That(connection.DetachCallCount, Is.Zero);
+    }
+
+    /// <summary>
+    /// A transport failure after the request was sent best-effort detaches: the helper may
+    /// have attached the kernel-side device before its response was lost.
+    /// </summary>
+    [Test]
+    public void TryAttach_TransportFailure_CleansUpWithDetach()
+    {
+        FakeLinuxHelperConnection connection = new FakeLinuxHelperConnection
+        {
+            AttachResult = false,
+            AttachError = "synthetic transport failure",
+            AttachRejected = false,
+            DetachResult = true
+        };
+        LinuxHelperUsbIpAttachStrategy strategy = new LinuxHelperUsbIpAttachStrategy(connection);
+
+        Assert.That(strategy.TryAttach("127.0.0.1", 3241, "1-1", out string? error), Is.False);
+        Assert.That(error, Is.EqualTo("synthetic transport failure"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(connection.DetachCallCount, Is.EqualTo(1), "the ambiguous attach is cleaned up");
+            Assert.That(connection.DetachCalls[0].Host, Is.EqualTo("127.0.0.1"));
+            Assert.That(connection.DetachCalls[0].Port, Is.EqualTo(3241));
+            Assert.That(connection.DetachCalls[0].BusId, Is.EqualTo("1-1"));
+        });
     }
 
     /// <summary>
@@ -155,6 +179,59 @@ public sealed class LinuxHelperUsbIpAttachStrategyTests
         Assert.That(strategy.TryDetach("1-1", out string? error), Is.False);
         Assert.That(error, Does.Contain("1-1"));
         Assert.That(connection.DetachCallCount, Is.Zero);
+    }
+
+    /// <summary>
+    /// Attaching after disposal fails without touching the helper connection.
+    /// </summary>
+    [Test]
+    public void TryAttach_AfterDispose_FailsWithoutCallingConnection()
+    {
+        FakeLinuxHelperConnection connection = new FakeLinuxHelperConnection
+        {
+            AttachResult = true
+        };
+        LinuxHelperUsbIpAttachStrategy strategy = new LinuxHelperUsbIpAttachStrategy(connection);
+        strategy.Dispose();
+
+        Assert.That(strategy.TryAttach("127.0.0.1", 3241, "1-1", out string? error), Is.False);
+        Assert.That(error, Does.Contain("disposed"));
+        Assert.That(connection.AttachCallCount, Is.Zero);
+    }
+
+    /// <summary>
+    /// Detaching after disposal fails without touching the helper connection.
+    /// </summary>
+    [Test]
+    public void TryDetach_AfterDispose_FailsWithoutCallingConnection()
+    {
+        FakeLinuxHelperConnection connection = new FakeLinuxHelperConnection
+        {
+            AttachResult = true,
+            DetachResult = true
+        };
+        LinuxHelperUsbIpAttachStrategy strategy = new LinuxHelperUsbIpAttachStrategy(connection);
+        Assume.That(strategy.TryAttach("127.0.0.1", 3241, "1-1", out _), Is.True);
+        strategy.Dispose();
+
+        Assert.That(strategy.TryDetach("1-1", out string? error), Is.False);
+        Assert.That(error, Does.Contain("disposed"));
+        Assert.That(connection.DetachCallCount, Is.Zero);
+    }
+
+    /// <summary>
+    /// Disposing the strategy closes the helper connection.
+    /// </summary>
+    [Test]
+    public void Dispose_DisposesConnection()
+    {
+        FakeLinuxHelperConnection connection = new FakeLinuxHelperConnection();
+        LinuxHelperUsbIpAttachStrategy strategy = new LinuxHelperUsbIpAttachStrategy(connection);
+
+        strategy.Dispose();
+        strategy.Dispose();
+
+        Assert.That(connection.DisposeCount, Is.EqualTo(1));
     }
 
     /// <summary>

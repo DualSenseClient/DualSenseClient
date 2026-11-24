@@ -10,7 +10,7 @@ namespace DualSenseClient.Tests.Emulation.TestSupport;
 /// deliberately violating the seam's no-throw contract to prove that a composition maps a
 /// misbehaving strategy to its documented failure shape.
 /// </summary>
-public sealed class FakeAttachStrategy : IUsbIpAttachStrategy
+public sealed class FakeAttachStrategy : IUsbIpAttachStrategy, IDisposable
 {
     private readonly object _lock = new object();
 
@@ -35,6 +35,9 @@ public sealed class FakeAttachStrategy : IUsbIpAttachStrategy
 
     /// <summary>Exception thrown by every <see cref="TryDetach"/> instead of returning <see cref="DetachResult"/>; <see langword="null"/> returns it.</summary>
     public Exception? DetachExceptionToThrow { get; set; }
+
+    /// <summary>Number of times <see cref="Dispose"/> was called.</summary>
+    public int DisposeCount { get; private set; }
 
     /// <summary>Number of <see cref="TryAttach"/> calls so far.</summary>
     public int AttachCallCount
@@ -116,6 +119,15 @@ public sealed class FakeAttachStrategy : IUsbIpAttachStrategy
 
         error = DetachResult ? null : DetachError;
         return DetachResult;
+    }
+
+    /// <summary>Records one disposal so ownership tests can assert the dispose count.</summary>
+    public void Dispose()
+    {
+        lock (_lock)
+        {
+            DisposeCount++;
+        }
     }
 }
 

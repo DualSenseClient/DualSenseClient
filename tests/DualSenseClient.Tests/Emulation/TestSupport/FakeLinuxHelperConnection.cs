@@ -49,6 +49,14 @@ public sealed class FakeLinuxHelperConnection : ILinuxHelperConnection
     public string? AttachError { get; set; }
 
     /// <summary>
+    /// Whether a failed <see cref="TryUsbIpAttach"/> reports an explicit helper rejection.
+    /// <c>true</c> (the default) models an <c>ERR</c> response: nothing was attached, so the
+    /// strategy must not clean up. Set to <c>false</c> to model a transport failure after the
+    /// request was sent: no usable response arrived, so the strategy best-effort detaches.
+    /// </summary>
+    public bool AttachRejected { get; set; } = true;
+
+    /// <summary>
     /// vhci port returned by a successful <see cref="TryUsbIpAttach"/>.
     /// </summary>
     public int? AttachPort { get; set; } = 0;
@@ -132,7 +140,21 @@ public sealed class FakeLinuxHelperConnection : ILinuxHelperConnection
     /// <summary>
     /// Number of disposal calls.
     /// </summary>
-    public int DisposeCount { get; private set; }
+    public int DisposeCount
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _disposeCount;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Recorded disposal calls.
+    /// </summary>
+    private int _disposeCount;
 
     /// <inheritdoc/>
     public bool TryConnect(out string error)
@@ -142,7 +164,7 @@ public sealed class FakeLinuxHelperConnection : ILinuxHelperConnection
     }
 
     /// <inheritdoc/>
-    public bool TryUsbIpAttach(string host, int port, string busId, out int? vhciPort, out string? error)
+    public bool TryUsbIpAttach(string host, int port, string busId, out int? vhciPort, out string? error, out bool rejected)
     {
         lock (_lock)
         {
@@ -156,6 +178,7 @@ public sealed class FakeLinuxHelperConnection : ILinuxHelperConnection
 
         vhciPort = AttachResult ? AttachPort : null;
         error = AttachResult ? null : AttachError;
+        rejected = !AttachResult && AttachRejected;
         return AttachResult;
     }
 
@@ -179,7 +202,10 @@ public sealed class FakeLinuxHelperConnection : ILinuxHelperConnection
     /// <inheritdoc/>
     public void Dispose()
     {
-        DisposeCount++;
+        lock (_lock)
+        {
+            _disposeCount++;
+        }
     }
 }
 

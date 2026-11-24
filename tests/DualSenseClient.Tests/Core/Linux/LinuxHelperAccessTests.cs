@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using DualSenseClient.Core.Linux;
 using DualSenseClient.HidHide;
 
@@ -16,6 +17,11 @@ public sealed class LinuxHelperAccessTests
     private string _tempDir = null!;
 
     /// <summary>
+    /// Bound socket listener, kept alive so the socket file exists during the check.
+    /// </summary>
+    private Socket? _socket;
+
+    /// <summary>
     /// Creates an isolated directory.
     /// </summary>
     [SetUp]
@@ -31,6 +37,8 @@ public sealed class LinuxHelperAccessTests
     [TearDown]
     public void TearDown()
     {
+        _socket?.Dispose();
+        _socket = null;
         try
         {
             Directory.Delete(_tempDir, true);
@@ -125,12 +133,15 @@ public sealed class LinuxHelperAccessTests
         => new LinuxHelperAccess(socketPath, groupFile, "dualsenseclient", () => effectiveGid);
 
     /// <summary>
-    /// Creates a placeholder socket file.
+    /// Creates a real bound Unix socket, kept listening until teardown.
     /// </summary>
     private string WriteSocketFile()
     {
         string path = Path.Combine(_tempDir, "helper.sock");
-        File.WriteAllText(path, string.Empty);
+        _socket?.Dispose();
+        _socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        _socket.Bind(new UnixDomainSocketEndPoint(path));
+        _socket.Listen(1);
         return path;
     }
 

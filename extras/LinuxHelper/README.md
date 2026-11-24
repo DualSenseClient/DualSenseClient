@@ -1,14 +1,18 @@
 # Linux Helper
 
 This archive is the optional Linux helper for DualSense Client. It provides
-controller hiding and, from this version on, the privileged VHCI attachment used
-by virtual controller emulation. It is separate from the app archive so the app
-can be updated without reinstalling the privileged helper.
+controller hiding and the privileged VHCI attachment used by virtual controller
+emulation. It is separate from the app archive because it needs root once. When
+an app update changes the helper protocol or socket path, reinstall the matching
+helper from the same release before starting the new app.
 
 ## Install
 
-1. Extract the archive.
-2. Run the installer once with the path to your DualSense Client executable or
+1. Install the `usbip` package for your distribution (needed for virtual
+   controllers): Arch `sudo pacman -S usbip`; Ubuntu/Debian
+   `sudo apt install linux-tools-generic`.
+2. Extract the archive.
+3. Run the installer once with the path to your DualSense Client executable or
    AppImage:
 
    ```bash

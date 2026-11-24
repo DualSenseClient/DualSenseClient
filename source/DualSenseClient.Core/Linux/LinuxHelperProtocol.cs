@@ -23,13 +23,17 @@ public static class LinuxHelperProtocol
     public const string GroupName = "dualsenseclient";
 
     /// <summary>
+    /// Detail reported when the helper cannot perform USB/IP attachment: either the
+    /// helper predates USB/IP support or the <c>usbip</c> tool is missing on the host.
+    /// </summary>
+    public const string UsbIpUnsupportedDetail = "The Linux helper cannot perform USB/IP attachment "
+                                                 + "(the helper is outdated or the usbip tool is missing); update the helper and install the usbip package for your distribution.";
+
+    /// <summary>
     /// Builds the handshake request.
     /// </summary>
     /// <returns>The request line.</returns>
-    public static string HelloRequest()
-    {
-        return "HELLO " + Version.ToString(CultureInfo.InvariantCulture);
-    }
+    public static string HelloRequest() => "HELLO " + Version.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Builds a USB/IP attach request.
@@ -38,10 +42,7 @@ public static class LinuxHelperProtocol
     /// <param name="port">USB/IP server TCP port.</param>
     /// <param name="busId">Exported device bus id.</param>
     /// <returns>The request line.</returns>
-    public static string UsbIpAttachRequest(string host, int port, string busId)
-    {
-        return $"USBIP ATTACH {host} {port} {busId}";
-    }
+    public static string UsbIpAttachRequest(string host, int port, string busId) => $"USBIP ATTACH {host} {port} {busId}";
 
     /// <summary>
     /// Builds a USB/IP detach request.
@@ -50,10 +51,7 @@ public static class LinuxHelperProtocol
     /// <param name="port">USB/IP server TCP port.</param>
     /// <param name="busId">Exported device bus id.</param>
     /// <returns>The request line.</returns>
-    public static string UsbIpDetachRequest(string host, int port, string busId)
-    {
-        return $"USBIP DETACH {host} {port} {busId}";
-    }
+    public static string UsbIpDetachRequest(string host, int port, string busId) => $"USBIP DETACH {host} {port} {busId}";
 
     /// <summary>
     /// Parses a handshake response of the form
@@ -109,9 +107,9 @@ public static class LinuxHelperProtocol
         vhciPort = null;
         error = string.Empty;
 
-        if (line.StartsWith("OK", StringComparison.Ordinal))
+        string[] parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length >= 1 && string.Equals(parts[0], "OK", StringComparison.Ordinal))
         {
-            string[] parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length >= 2
                 && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed)
                 && parsed >= 0)

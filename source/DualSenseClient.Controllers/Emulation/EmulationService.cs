@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using DualSenseClient.Controllers.Devices;
-using DualSenseClient.Core.Linux;
 using DualSenseClient.Controllers.DualSense.Audio;
 using DualSenseClient.Controllers.DualSense.Audio.Linux;
 using DualSenseClient.Controllers.DualSense.Audio.Windows;
@@ -8,12 +7,13 @@ using DualSenseClient.Controllers.DualSense.Events;
 using DualSenseClient.Controllers.DualSense.Input;
 using DualSenseClient.Controllers.DualSense.Output;
 using DualSenseClient.Controllers.SpecialActions;
+using DualSenseClient.Core.Linux;
+using DualSenseClient.Emulation;
+using DualSenseClient.Emulation.Core;
 using DualSenseClient.Hid;
 using DualSenseClient.Logging;
 using DualSenseClient.Settings;
 using DualSenseClient.Settings.Sections;
-using DualSenseClient.Emulation;
-using DualSenseClient.Emulation.Core;
 using SoundFlow.Abstracts;
 
 namespace DualSenseClient.Controllers.Emulation;
@@ -131,6 +131,20 @@ public sealed class EmulationService : IEmulationService
     internal static bool? IsAvailableTestOverride { get; set; }
 
     /// <summary>
+    /// Delay before re-attempting a failed application-source direct capture, so a program
+    /// that starts rendering after the first attempt is picked up without user action. Tests
+    /// shorten it; production waits a couple of seconds.
+    /// </summary>
+    internal TimeSpan DirectRetryDelay { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Creates the Linux application capture feeding the given forwarder. Tests substitute a
+    /// scripted <see cref="IForwardedAudioCapture"/> so no PipeWire graph is needed.
+    /// </summary>
+    internal Func<string, DualSenseAudioForwarder, IForwardedAudioCapture> ApplicationCaptureFactory { get; set; } =
+        static (audioApp, forwarder) => new PipeWireApplicationAudioCapture(audioApp, forwarder);
+
+    /// <summary>
     /// Whether the UI should offer virtual controller emulation. On Windows this matches
     /// <see cref="IsSupported"/>; on Linux the helper socket and the <c>dualsenseclient</c>
     /// group must also be available.
@@ -177,6 +191,14 @@ public sealed class EmulationService : IEmulationService
     /// The virtual controller state per tracked controller.
     /// </summary>
     private readonly Dictionary<DualSenseDevice, VirtualControllerSlot> _entries = new Dictionary<DualSenseDevice, VirtualControllerSlot>();
+
+    /// <summary>
+    /// Pending direct-audio retries per tracked controller: at most one one-shot timer each,
+    /// rescheduled while the failed application source is still selected. Guarded by
+    /// <see cref="_sync"/> like the entries.
+    /// </summary>
+    private readonly Dictionary<DualSenseDevice, DirectAudioRetry> _directRetries =
+        new Dictionary<DualSenseDevice, DirectAudioRetry>();
 
     /// <summary>
     /// Devices whose HID input is consumed by a live virtual controller. The input reader
@@ -755,7 +777,7 @@ public sealed class EmulationService : IEmulationService
             : [];
 
         VirtualControllerCreation? creation = TryCreateEmulationDevice(entry, server, mode, outputs, entry.Device.UsesVibrationV2, edge, ds4Variant,
-            forwarding);
+            forwarding, out string? failureDetail);
         if (creation is null)
         {
             _log.Debug(
@@ -772,13 +794,15 @@ public sealed class EmulationService : IEmulationService
                 return;
             }
 
-            creation = TryCreateEmulationDevice(entry, server, mode, outputs, entry.Device.UsesVibrationV2, edge, ds4Variant, forwarding);
+            creation = TryCreateEmulationDevice(entry, server, mode, outputs, entry.Device.UsesVibrationV2, edge, ds4Variant, forwarding,
+                out failureDetail);
         }
 
         if (creation is null)
         {
-            entry.MarkFailed(mode,
-                "The emulation server could not create the virtual device. Check the emulation logs; USB/IP must be installed for auto-attachment");
+            entry.MarkFailed(mode, failureDetail
+                                   ??
+                                   "The emulation server could not create the virtual device. Check the emulation logs; USB/IP must be installed for auto-attachment");
             lock (_sync)
             {
                 MaybeTeardownEmulationServerLocked();
@@ -861,9 +885,9 @@ public sealed class EmulationService : IEmulationService
                 // CleanupAttachedPersona and its bridge disposal.
                 entry.Microphone = CreateMicrophoneBridge(entry, virtualController, emulation, forwarding.MicrophoneEnabled);
                 personaHandled = true;
+                _inputForwardingDevices[entry.Device] = 0;
                 entry.Persona = persona;
                 entry.Virtual = virtualController;
-                _inputForwardingDevices[entry.Device] = 0;
                 ApplyPassthroughLocked(entry, forwarding);
                 _inFlightEmulationPersonas.Remove(persona);
 
@@ -936,10 +960,13 @@ public sealed class EmulationService : IEmulationService
     /// <param name="edge">Whether the virtual DualSense should be an Edge variant (DualSense mode only).</param>
     /// <param name="ds4Variant">The DualShock 4 hardware generation to present (DualShock 4 mode only).</param>
     /// <param name="forwarding">The host-feedback forwarding options to apply before the host can send output.</param>
+    /// <param name="failureDetail">Actionable failure reason when the result is <c>null</c>; otherwise <c>null</c>.</param>
     /// <returns>The created adapter and persona, or <c>null</c> when creation or attachment failed.</returns>
     private VirtualControllerCreation? TryCreateEmulationDevice(VirtualControllerSlot entry, EmulationServer server, EmulationMode mode,
-        DualSenseDeviceOutputs outputs, bool vibrationV2, bool edge, DualShock4Variant ds4Variant, ForwardSettings forwarding)
+        DualSenseDeviceOutputs outputs, bool vibrationV2, bool edge, DualShock4Variant ds4Variant, ForwardSettings forwarding,
+        out string? failureDetail)
     {
+        failureDetail = "The emulation server could not create the virtual device. Check the emulation logs; USB/IP must be installed for auto-attachment";
         VirtualControllerCreation? creation = null;
         try
         {
@@ -964,13 +991,18 @@ public sealed class EmulationService : IEmulationService
                     _inFlightEmulationPersonas.Add(creation.Persona);
                 }
 
+                failureDetail = null;
                 return creation;
             }
 
-            _log.Warning($"Failed to attach the virtual {mode} device for {entry.Device.Info.ProductName}: {error}");
+            failureDetail = error
+                            ??
+                            "The emulation server could not attach the virtual device. Check the emulation logs; USB/IP must be installed for auto-attachment";
+            _log.Warning($"Failed to attach the virtual {mode} device for {entry.Device.Info.ProductName}: {failureDetail}");
         }
         catch (Exception ex)
         {
+            failureDetail = $"The emulated {mode} controller could not be created: {ex.Message}";
             _log.Error($"Failed to create or attach the emulated {mode} controller for {entry.Device.Info.ProductName}", ex);
         }
 
@@ -1183,6 +1215,9 @@ public sealed class EmulationService : IEmulationService
         bool direct = audioSource is EmulationAudioSource.SystemOutput or EmulationAudioSource.Application;
         if (!direct)
         {
+            // No direct source is wanted anymore: a pending application retry must not fire
+            // into the controller-endpoint state.
+            CancelDirectRetryLocked(entry.Device);
             if (!audioEnabled)
             {
                 // The controller-endpoint passthrough is off: stop the capture. The
@@ -1291,7 +1326,7 @@ public sealed class EmulationService : IEmulationService
             }
 
             capture = OperatingSystem.IsLinux()
-                ? new PipeWireApplicationAudioCapture(audioApp, forwarder)
+                ? ApplicationCaptureFactory(audioApp, forwarder)
                 : new ApplicationLoopbackAudioCapture(processId, audioApp, forwarder);
         }
         else
@@ -1312,25 +1347,168 @@ public sealed class EmulationService : IEmulationService
 
         if (!capture.Start())
         {
-            _log.Warning(entry.Device.Info.ProductName + ": " + (entry.Capture is IVirtualAudioCapture
+            string message = entry.Device.Info.ProductName + ": " + (entry.Capture is IVirtualAudioCapture
                 ? "the direct audio source could not be captured; the virtual controller's audio keeps driving the controller"
-                : "the direct audio source could not be captured; no audio will be forwarded"));
+                : "the direct audio source could not be captured; no audio will be forwarded");
+            if (entry.DirectAudioWarnedSource == audioSource
+                && string.Equals(entry.DirectAudioWarnedApp, audioApp, StringComparison.OrdinalIgnoreCase))
+            {
+                // The retry below re-enters this activation while the selection persists:
+                // repeat failures stay quiet after the first warning.
+                _log.Debug(message);
+            }
+            else
+            {
+                _log.Warning(message);
+                entry.DirectAudioWarnedSource = audioSource;
+                entry.DirectAudioWarnedApp = audioApp;
+            }
+
             capture.Stop();
             if (entry.Capture is IVirtualAudioCapture fallbackCapture)
             {
                 fallbackCapture.IsSuspended = false;
             }
 
+            if (audioSource == EmulationAudioSource.Application)
+            {
+                // The program may start rendering later (it was running but streamless, or
+                // not running yet): retry through the same activation while the selection
+                // still asks for it. The timer validates the entry before re-entering.
+                ScheduleDirectRetryLocked(entry, audioApp);
+            }
+
             return;
         }
 
+        CancelDirectRetryLocked(entry.Device);
         entry.DirectCapture = capture;
         entry.DirectSource = audioSource;
         entry.DirectApp = audioApp;
         entry.DirectAudioActive = true;
+        entry.DirectAudioWarnedSource = EmulationAudioSource.ControllerEndpoint;
+        entry.DirectAudioWarnedApp = string.Empty;
         _log.Info(audioSource == EmulationAudioSource.Application
             ? $"Host audio forwarding now follows the application '{Path.GetFileName(audioApp)}' for {entry.Device.Info.ProductName}"
             : $"Host audio forwarding now follows the system's default output for {entry.Device.Info.ProductName}");
+    }
+
+    /// <summary>
+    /// A pending direct-audio retry for one tracked controller: a one-shot timer that
+    /// re-enters the audio sync once, validated against the entry before running. At most one
+    /// exists per controller; every stored timer is disposed when replaced, fired, dropped, or
+    /// when the service goes away. Guarded by <see cref="_sync"/>.
+    /// </summary>
+    private sealed class DirectAudioRetry
+    {
+        /// <summary>
+        /// Creates a retry snapshot.
+        /// </summary>
+        /// <param name="device">The controller the timer re-syncs.</param>
+        /// <param name="generation">The entry generation the timer fire must still observe.</param>
+        /// <param name="audioApp">The application selection the timer fire must still observe.</param>
+        public DirectAudioRetry(DualSenseDevice device, int generation, string audioApp)
+        {
+            Device = device;
+            Generation = generation;
+            AudioApp = audioApp;
+        }
+
+        /// <summary>
+        /// The controller the timer re-syncs.
+        /// </summary>
+        public DualSenseDevice Device { get; }
+
+        /// <summary>
+        /// The entry generation the timer fire must still observe.
+        /// </summary>
+        public int Generation { get; }
+
+        /// <summary>
+        /// The application selection the timer fire must still observe.
+        /// </summary>
+        public string AudioApp { get; }
+
+        /// <summary>
+        /// The one-shot timer, assigned when scheduled.
+        /// </summary>
+        public Timer? Timer { get; set; }
+    }
+
+    /// <summary>
+    /// Schedules a one-shot re-check of the entry's failed application source, replacing any
+    /// pending retry for the controller. The fire re-enters <see cref="SyncAudioLocked"/> only
+    /// when the entry is still tracked, its generation is unchanged, and the same application
+    /// is still selected; otherwise the retry is dropped. Retries continue indefinitely (one
+    /// one-shot timer at a time) while the selection persists; repeat failures log at Debug
+    /// after the first Warning, and every cancellation rule (source change, teardown, dispose)
+    /// still drops the pending retry. Caller must hold <see cref="_sync"/>.
+    /// </summary>
+    private void ScheduleDirectRetryLocked(VirtualControllerSlot entry, string audioApp)
+    {
+        CancelDirectRetryLocked(entry.Device);
+        DirectAudioRetry retry = new DirectAudioRetry(entry.Device, entry.Generation, audioApp);
+        retry.Timer = new Timer(OnDirectRetryTimer, retry, DirectRetryDelay, Timeout.InfiniteTimeSpan);
+        _directRetries[entry.Device] = retry;
+    }
+
+    /// <summary>
+    /// Cancels and drops the controller's pending direct-audio retry, if any. Safe to call
+    /// when none is scheduled. Caller must hold <see cref="_sync"/>.
+    /// </summary>
+    private void CancelDirectRetryLocked(DualSenseDevice device)
+    {
+        if (_directRetries.Remove(device, out DirectAudioRetry? retry))
+        {
+            retry.Timer?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Re-enters the audio sync for a failed application source when the entry still wants
+    /// it: still tracked, generation unchanged, same application selected, and the direct
+    /// source still inactive. A repeated failure schedules the next attempt; any other outcome
+    /// drops the retry. Runs on a timer thread.
+    /// </summary>
+    private void OnDirectRetryTimer(object? state)
+    {
+        if (state is not DirectAudioRetry retry)
+        {
+            return;
+        }
+
+        lock (_sync)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (!_directRetries.TryGetValue(retry.Device, out DirectAudioRetry? current)
+                || !ReferenceEquals(current, retry))
+            {
+                return;
+            }
+
+            _directRetries.Remove(retry.Device);
+            retry.Timer?.Dispose();
+
+            if (!_entries.TryGetValue(retry.Device, out VirtualControllerSlot? entry)
+                || entry.Generation != retry.Generation
+                || entry.DirectAudioActive)
+            {
+                return;
+            }
+
+            EmulationSettings settings = GetEmulationSettings(entry.Device);
+            if (settings.Forward.AudioSource != EmulationAudioSource.Application
+                || !string.Equals(settings.Forward.AudioApp, retry.AudioApp, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            SyncAudioLocked(entry, settings.Forward.AudioSource, settings.Forward.AudioApp, settings.Forward.AudioEnabled);
+        }
     }
 
     /// <summary>
@@ -1442,6 +1620,8 @@ public sealed class EmulationService : IEmulationService
         entry.DirectCapture = null;
         entry.DirectSource = EmulationAudioSource.ControllerEndpoint;
         entry.DirectApp = string.Empty;
+        entry.DirectAudioWarnedSource = EmulationAudioSource.ControllerEndpoint;
+        entry.DirectAudioWarnedApp = string.Empty;
     }
 
     /// <summary>
@@ -1579,6 +1759,7 @@ public sealed class EmulationService : IEmulationService
         UnwireGameCallbacksLocked(entry);
 
         StopDirectCaptureLocked(entry);
+        CancelDirectRetryLocked(entry.Device);
 
         entry.Forwarder?.Dispose();
         entry.Forwarder = null;
@@ -1689,7 +1870,7 @@ public sealed class EmulationService : IEmulationService
         }
         catch (Exception ex)
         {
-            _log.Error("Failed to start the Emulation server; virtual controllers cannot start. Verify that usbip-win2 is installed", ex);
+            _log.Error("Failed to start the Emulation server; virtual controllers cannot start. Verify that the platform USB/IP backend is installed", ex);
             server?.Dispose();
             return false;
         }

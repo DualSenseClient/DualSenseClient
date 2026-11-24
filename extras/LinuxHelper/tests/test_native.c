@@ -121,6 +121,9 @@ int main(void)
     assert(usbip_parse_attach_port("Port 7 attached", &attach_port));
     assert(attach_port == 7);
     assert(!usbip_parse_attach_port("usbip: error: import device", &attach_port));
+    assert(!usbip_parse_attach_port("usbip: warning: port 7 busy\n", &attach_port));
+    assert(usbip_parse_attach_port("usbip: warning: port 7 busy\nport 02 attached\n", &attach_port));
+    assert(attach_port == 2);
 
     const char* port_output =
         "Imported USB devices\n"

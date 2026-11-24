@@ -92,6 +92,23 @@ public sealed class LinuxHelperProtocolTests
     }
 
     /// <summary>
+    /// Responses that merely start with <c>OK</c> are rejected, not treated as success.
+    /// </summary>
+    [Test]
+    public void TryParseUsbIpAttachResponse_MalformedOkPrefix_IsRejected()
+    {
+        Assert.That(LinuxHelperProtocol.TryParseUsbIpAttachResponse("OKAY", out int? port, out string error), Is.False);
+        Assert.That(port, Is.Null);
+        Assert.That(error, Is.EqualTo("unexpected response: OKAY"));
+
+        Assert.That(LinuxHelperProtocol.TryParseUsbIpAttachResponse("OK2", out port, out error), Is.False);
+        Assert.That(port, Is.Null);
+
+        Assert.That(LinuxHelperProtocol.TryParseUsbIpAttachResponse("OKAY 2", out port, out error), Is.False);
+        Assert.That(port, Is.Null);
+    }
+
+    /// <summary>
     /// Command replies parse OK and ERR.
     /// </summary>
     [Test]

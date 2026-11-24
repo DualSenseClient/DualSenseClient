@@ -568,6 +568,75 @@ public sealed class EmulationServerTests
     }
 
     [Test]
+    public void ResolveAttachStrategy_Default_IsOwnedByTheServer()
+    {
+        IUsbIpAttachStrategy strategy = EmulationServer.ResolveAttachStrategy(
+            new EmulationServerOptions(), out bool ownsStrategy);
+
+        Assert.That(ownsStrategy, Is.True);
+        if (strategy is IDisposable disposable)
+        {
+            disposable.Dispose();
+        }
+    }
+
+    [Test]
+    public void ResolveAttachStrategy_ExplicitAndFactoryStrategies_AreNotOwnedByTheServer()
+    {
+        FakeAttachStrategy explicitStrategy = new FakeAttachStrategy();
+        FakeAttachStrategy factoryStrategy = new FakeAttachStrategy();
+
+        EmulationServer.ResolveAttachStrategy(
+            new EmulationServerOptions
+            {
+                AttachStrategy = explicitStrategy
+            }, out bool explicitOwned);
+        EmulationServer.ResolveAttachStrategy(
+            new EmulationServerOptions
+            {
+                AttachStrategyFactory = () => factoryStrategy
+            }, out bool factoryOwned);
+
+        Assert.That(explicitOwned, Is.False);
+        Assert.That(factoryOwned, Is.False);
+    }
+
+    [Test]
+    public void Dispose_OwnedStrategy_DisposesExactlyOnce()
+    {
+        TestSupport.FakeAttachStrategy strategy = new TestSupport.FakeAttachStrategy();
+        EmulationServer server = new EmulationServer(
+            new EmulationServerOptions
+            {
+                ListenEndPoint = new IPEndPoint(IPAddress.Loopback, 0),
+                TimeProvider = new ManualTimeProvider()
+            },
+            strategy,
+            true);
+        server.Dispose();
+        server.Dispose();
+
+        Assert.That(strategy.DisposeCount, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void Dispose_InjectedStrategy_IsNotDisposed()
+    {
+        TestSupport.FakeAttachStrategy strategy = new TestSupport.FakeAttachStrategy();
+        EmulationServer server = new EmulationServer(
+            new EmulationServerOptions
+            {
+                ListenEndPoint = new IPEndPoint(IPAddress.Loopback, 0),
+                TimeProvider = new ManualTimeProvider()
+            },
+            strategy,
+            false);
+        server.Dispose();
+
+        Assert.That(strategy.DisposeCount, Is.Zero);
+    }
+
+    [Test]
     public void Constructor_FactoryReturnsNull_ThrowsInvalidOperationExceptionNamingTheFactory()
     {
         EmulationServerOptions options = new EmulationServerOptions

@@ -9,12 +9,17 @@ namespace DualSenseClient.Emulation.Linux;
 /// remembers the endpoint used by each successful attach so a later detach cannot target a
 /// different local server.
 /// </summary>
-public sealed class LinuxHelperUsbIpAttachStrategy : IUsbIpAttachStrategy
+public sealed class LinuxHelperUsbIpAttachStrategy : IUsbIpAttachStrategy, IDisposable
 {
     /// <summary>
     /// Helper transport.
     /// </summary>
     private readonly ILinuxHelperConnection _connection;
+
+    /// <summary>
+    /// Whether the strategy has been disposed.
+    /// </summary>
+    private bool _disposed;
 
     /// <summary>
     /// Logging seam; <see langword="null"/> disables logging.
@@ -47,6 +52,15 @@ public sealed class LinuxHelperUsbIpAttachStrategy : IUsbIpAttachStrategy
     /// <inheritdoc/>
     public bool TryAttach(string host, int port, string busId, out string? error)
     {
+        lock (_endpointsLock)
+        {
+            if (_disposed)
+            {
+                error = "The Linux helper attach strategy has been disposed.";
+                return false;
+            }
+        }
+
         if (!IsValidEndpoint(host, port, busId, out error))
         {
             return false;
@@ -62,14 +76,23 @@ public sealed class LinuxHelperUsbIpAttachStrategy : IUsbIpAttachStrategy
 
             if (!_connection.SupportsUsbIp)
             {
-                error = "The Linux helper does not support USB/IP attachment; update the helper.";
+                error = LinuxHelperProtocol.UsbIpUnsupportedDetail;
                 return false;
             }
 
-            if (!_connection.TryUsbIpAttach(host, port, busId, out int? vhciPort, out string? helperError))
+            if (!_connection.TryUsbIpAttach(host, port, busId, out int? vhciPort, out string? helperError, out bool rejected))
             {
+                // An explicit helper rejection (EINVAL, EBUSY, ...) never attached
+                // anything, so no cleanup detach is sent. Any other failure means no
+                // usable response was received: the request may have reached the helper
+                // and attached the kernel-side device before the response was lost, so
+                // best-effort detach the endpoint instead of leaking a vhci port.
                 error = helperError ?? "The Linux helper could not attach the virtual device.";
-                CleanupEndpoint(host, port, busId);
+                if (!rejected)
+                {
+                    CleanupEndpoint(host, port, busId);
+                }
+
                 return false;
             }
 
@@ -100,6 +123,12 @@ public sealed class LinuxHelperUsbIpAttachStrategy : IUsbIpAttachStrategy
         (string Host, int Port) endpoint;
         lock (_endpointsLock)
         {
+            if (_disposed)
+            {
+                error = "The Linux helper attach strategy has been disposed.";
+                return false;
+            }
+
             if (!_endpoints.TryGetValue(busId, out endpoint))
             {
                 error = $"No USB/IP endpoint is recorded for bus id '{busId}'; attach it through this strategy first.";
@@ -130,6 +159,24 @@ public sealed class LinuxHelperUsbIpAttachStrategy : IUsbIpAttachStrategy
             _logger?.Log(EmulationLogLevel.Error, error);
             return false;
         }
+    }
+
+    /// <summary>
+    /// Releases the helper connection. Disposing twice is harmless.
+    /// </summary>
+    public void Dispose()
+    {
+        lock (_endpointsLock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+        }
+
+        _connection.Dispose();
     }
 
     /// <summary>

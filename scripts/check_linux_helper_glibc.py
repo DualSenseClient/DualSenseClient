@@ -28,7 +28,7 @@ def required_version(binary: Path) -> tuple[int, int]:
 
 def main(arguments: list[str]) -> int:
     if not arguments:
-        print("usage: check_glibc.py <binary>...", file=sys.stderr)
+        print("usage: check_linux_helper_glibc.py <binary>...", file=sys.stderr)
         return 2
 
     failed = False
