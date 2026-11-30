@@ -1,0 +1,20 @@
+# Normalize text files to LF in the repository, but check them out with CRLF
+# on every platform so ReSharper's `end_of_line = crlf` is the worktree norm.
+* text=auto eol=crlf
+
+# POSIX scripts, build files, and Linux service assets must stay LF in the
+# working tree; CRLF breaks shebangs, Makefiles, udev, and systemd.
+*.sh text eol=lf
+*.bash text eol=lf
+*.py text eol=lf
+Makefile text eol=lf
+makefile text eol=lf
+GNUmakefile text eol=lf
+*.mk text eol=lf
+*.rules text eol=lf
+*.service text eol=lf
+*.socket text eol=lf
+
+# Binary assets are never line-ending converted.
+*.png binary
+*.ico binary

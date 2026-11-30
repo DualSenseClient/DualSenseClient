@@ -18,6 +18,14 @@ indent_size = 2
 [*.md]
 trim_trailing_whitespace = false
 
+# POSIX scripts and Linux service assets keep LF even though the repository
+# convention is CRLF; CRLF breaks shebangs, udev rules, and systemd units.
+[*.{sh,bash,py}]
+end_of_line = lf
+
+[*.{rules,service,socket}]
+end_of_line = lf
+
 [*.{axaml,xaml,xml}]
 
 ## Keep the first attribute on the same line as the element name;

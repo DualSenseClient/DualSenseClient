@@ -130,7 +130,7 @@ Where to start by task:
 
 The root `.editorconfig` is authoritative; the main rules are:
 
-- 4 spaces, no tabs; opening braces on a new line (Allman); CRLF line endings for repository files
+- 4 spaces, no tabs; opening braces on a new line (Allman); CRLF line endings for repository files, except POSIX scripts, Makefiles, and Linux service assets (`*.sh`, `*.bash`, `*.py`, `*.mk`, `*.rules`, `*.service`, `*.socket`), which stay LF
 - File-scoped namespaces
 - Explicit types only: never `var`, never target-typed `new()`
 - Properties and accessors always use block bodies; expression-bodied members only for simple single-line methods
