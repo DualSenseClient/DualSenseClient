@@ -315,6 +315,113 @@ public class DongleConfigItemTests
         Assert.That(DongleConfigItem.GpioPinValues, Is.EqualTo(expected));
     }
 
+    [Test]
+    public void Load_TouchpadConfig_MapsEveryProperty()
+    {
+        DongleConfig config = DongleConfig.CreateDefault(31) with
+        {
+            TouchpadMode = DongleTouchpadMode.Exclusive,
+            TouchpadMouseSpeed = 14,
+            TouchpadScrollSpeed = 6,
+            TouchpadScrollInvert = true,
+            TouchpadTapDisable = true,
+            TouchpadAccel = 7
+        };
+
+        DongleConfigItem item = new DongleConfigItem(config);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(item.SupportsTouchpad, Is.True);
+            Assert.That(item.TouchpadModeIndex, Is.EqualTo(2));
+            Assert.That(item.TouchpadMouseSpeed, Is.EqualTo(14));
+            Assert.That(item.TouchpadScrollSpeed, Is.EqualTo(6));
+            Assert.That(item.TouchpadScrollInvert, Is.True);
+            Assert.That(item.TouchpadTapDisable, Is.True);
+            Assert.That(item.TouchpadAccel, Is.EqualTo(7));
+        });
+    }
+
+    [Test]
+    public void Load_OlderConfig_HidesTouchpad()
+    {
+        DongleConfig config = DongleConfig.CreateDefault(25) with
+        {
+            TouchpadMode = DongleTouchpadMode.Shared
+        };
+
+        DongleConfigItem item = new DongleConfigItem(config);
+
+        Assert.That(item.SupportsTouchpad, Is.False);
+    }
+
+    [Test]
+    public void ToConfig_TouchpadEditsRoundTrip()
+    {
+        DongleConfigItem item = new DongleConfigItem(DongleConfig.CreateDefault(31));
+        item.TouchpadModeIndex = 1;
+        item.TouchpadMouseSpeed = 19;
+        item.TouchpadScrollSpeed = 3;
+        item.TouchpadScrollInvert = true;
+        item.TouchpadTapDisable = true;
+        item.TouchpadAccel = 9;
+
+        DongleConfig config = item.ToConfig();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(config.TouchpadMode, Is.EqualTo(DongleTouchpadMode.Shared));
+            Assert.That(config.TouchpadMouseSpeed, Is.EqualTo(19));
+            Assert.That(config.TouchpadScrollSpeed, Is.EqualTo(3));
+            Assert.That(config.TouchpadScrollInvert, Is.True);
+            Assert.That(config.TouchpadTapDisable, Is.True);
+            Assert.That(config.TouchpadAccel, Is.EqualTo(9));
+        });
+    }
+
+    [Test]
+    public void ToConfig_TouchpadEditsClampToFirmwareRanges()
+    {
+        DongleConfigItem item = new DongleConfigItem(DongleConfig.CreateDefault(31));
+        item.TouchpadModeIndex = 9;
+        item.TouchpadMouseSpeed = 0;
+        item.TouchpadScrollSpeed = 21;
+        item.TouchpadAccel = 11;
+
+        DongleConfig config = item.ToConfig();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(config.TouchpadMode, Is.EqualTo(DongleTouchpadMode.Exclusive));
+            Assert.That(config.TouchpadMouseSpeed, Is.EqualTo(1));
+            Assert.That(config.TouchpadScrollSpeed, Is.EqualTo(20));
+            Assert.That(config.TouchpadAccel, Is.EqualTo(10));
+        });
+    }
+
+    [Test]
+    public void ToConfig_PreservesTrailingBytesPastTouchpad()
+    {
+        DongleConfig template = DongleConfig.CreateDefault(33) with
+        {
+            TrailingBytes = [0xAA, 0xBB]
+        };
+        DongleConfigItem item = new DongleConfigItem(template);
+
+        item.TouchpadModeIndex = 2;
+        DongleConfig config = item.ToConfig();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(config.BodyLength, Is.EqualTo(33));
+            Assert.That(config.TrailingBytes, Is.EqualTo(new byte[]
+            {
+                0xAA, 0xBB
+            }));
+            Assert.That(config.TouchpadMode, Is.EqualTo(DongleTouchpadMode.Exclusive));
+        });
+    }
+
     private static DongleConfig CreateModernConfig()
     {
         return DongleConfig.CreateDefault(25) with

@@ -135,6 +135,36 @@ The bridge may expose keyboard and consumer-control HID interfaces when the keyb
 interface or wake feature is enabled. DualSense Client only opens the generic-desktop
 gamepad/joystick interface, so these extra interfaces do not appear as phantom controllers.
 
+### Touchpad
+
+Firmware that reports the touchpad settings adds a **Touchpad** section below
+Compatibility. It configures the bridge's own USB mouse, which is driven by the
+controller's touchpad and seen by the host as a real mouse.
+
+!!! note
+    This is not the [Touchpad Mouse](touchpad-mouse.md) feature on the Emulation page.
+    That feature injects pointer input from the app on the host; this one configures a
+    mouse HID collection inside the bridge.
+
+| Setting | Description |
+| ------- | ----------- |
+| **Mouse mode** | **Off** (default) leaves the USB descriptors unchanged. **Mouse + gamepad** keeps sending the touchpad to games. **Mouse only** hides touches and clicks from the gamepad while the mouse is active. |
+| **Pointer speed** | Cursor movement per finger movement, `1`–`20`; `10` is the default. |
+| **Scroll speed** | Two-finger scroll speed, `1`–`20`; `10` is the default. |
+| **Pointer acceleration** | Fast swipes move further, `0`–`10`; `0` is off and `3` is the default. |
+| **Traditional scrolling** | Off uses natural scrolling, where moving two fingers down moves the content down. |
+| **Disable tap to click** | Off accepts quick taps as left clicks; on leaves only physical clicks. |
+
+The bridge supports these gestures: one finger moves the pointer, two fingers scroll,
+a touchpad click is a left click (a click with two fingers down is a right click), a
+quick tap clicks, and a two-finger tap right-clicks. **PS + touchpad click** toggles
+the mouse on or off; it starts on. The PS press still reaches the game and may open
+the Steam overlay or Game Bar. Turning the mouse off gives the touchpad back to games.
+
+Enabling the mouse from **Off** exposes the Consumer Control HID interface, so choose
+**Reconnect USB** after switching from Off to either enabled mode. Switching between
+**Mouse + gamepad** and **Mouse only** does not need a reconnect.
+
 ### GPIO integration
 
 | Setting | Description |
@@ -144,10 +174,12 @@ gamepad/joystick interface, so these extra interfaces do not appear as phantom c
 
 ### Firmware layouts
 
-The configuration page supports current v5 firmware with the 24/25-byte layout and the
-original 19-byte legacy layout. Firmware versions older than v5 and intermediate 20–23-byte
-v5 layouts are rejected rather than guessed at. Update the bridge firmware if the page
-reports that the configuration report is unavailable.
+The configuration page supports current v5 firmware with the 31-byte layout (including
+the touchpad settings), the earlier 24/25-byte layout, and the original 19-byte legacy
+layout. Firmware versions older than v5 and intermediate 20–23-byte v5 layouts are
+rejected rather than guessed at. Bytes beyond a layout this client understands round-trip
+as opaque trailing bytes. Update the bridge firmware if the page reports that the
+configuration report is unavailable.
 
 ## Related Pages
 

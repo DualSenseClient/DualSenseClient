@@ -148,6 +148,36 @@ public sealed partial class DongleConfigItem : ObservableObject
     [ObservableProperty] private int _statusGpioPinIndex;
 
     /// <summary>
+    /// Selected touchpad mouse mode as an index into <see cref="DongleTouchpadMode"/>.
+    /// </summary>
+    [ObservableProperty] private int _touchpadModeIndex;
+
+    /// <summary>
+    /// Touchpad mouse cursor speed (1-20).
+    /// </summary>
+    [ObservableProperty] private int _touchpadMouseSpeed = 10;
+
+    /// <summary>
+    /// Two-finger scroll speed (1-20).
+    /// </summary>
+    [ObservableProperty] private int _touchpadScrollSpeed = 10;
+
+    /// <summary>
+    /// Whether two-finger scrolling uses the traditional direction.
+    /// </summary>
+    [ObservableProperty] private bool _touchpadScrollInvert;
+
+    /// <summary>
+    /// Whether tap-to-click is disabled.
+    /// </summary>
+    [ObservableProperty] private bool _touchpadTapDisable;
+
+    /// <summary>
+    /// Pointer acceleration for fast swipes (0-10).
+    /// </summary>
+    [ObservableProperty] private int _touchpadAccel = 3;
+
+    /// <summary>
     /// Incremented for every user edit. A device read-back is only loaded when the revision
     /// is unchanged, so edits made while an apply is in flight are never overwritten.
     /// </summary>
@@ -189,6 +219,17 @@ public sealed partial class DongleConfigItem : ObservableObject
         get
         {
             return Template.SupportsModernSettings;
+        }
+    }
+
+    /// <summary>
+    /// Whether the reported firmware layout carries touchpad mouse settings.
+    /// </summary>
+    public bool SupportsTouchpad
+    {
+        get
+        {
+            return Template.SupportsTouchpad;
         }
     }
 
@@ -267,6 +308,12 @@ public sealed partial class DongleConfigItem : ObservableObject
         SpeakerIndex = (int)config.Speaker;
         StatusGpioModeIndex = (int)config.StatusGpioMode;
         StatusGpioPinIndex = FindGpioPinIndex(config.StatusGpioPin);
+        TouchpadModeIndex = (int)config.TouchpadMode;
+        TouchpadMouseSpeed = config.TouchpadMouseSpeed;
+        TouchpadScrollSpeed = config.TouchpadScrollSpeed;
+        TouchpadScrollInvert = config.TouchpadScrollInvert;
+        TouchpadTapDisable = config.TouchpadTapDisable;
+        TouchpadAccel = config.TouchpadAccel;
         if (config.SupportsModernSettings)
         {
             PollingRateIndex = (int)config.PollingRateMode;
@@ -284,6 +331,7 @@ public sealed partial class DongleConfigItem : ObservableObject
         OnPropertyChanged(nameof(IsLegacy));
         OnPropertyChanged(nameof(SupportsModernSettings));
         OnPropertyChanged(nameof(SupportsGpio));
+        OnPropertyChanged(nameof(SupportsTouchpad));
         OnPropertyChanged(nameof(HasGpioPin));
         OnPropertyChanged(nameof(TriggerReduceMax));
         OnPropertyChanged(nameof(ShowSinglePacketHint));
@@ -319,6 +367,12 @@ public sealed partial class DongleConfigItem : ObservableObject
             StatusGpioPin = (byte)GpioPinValues[pinIndex],
             StatusGpioMode = (DongleStatusGpioMode)Math.Clamp(StatusGpioModeIndex, 0, 1),
             PacketMode = SinglePacketMode ? DonglePacketMode.Single : DonglePacketMode.Double,
+            TouchpadMode = (DongleTouchpadMode)Math.Clamp(TouchpadModeIndex, 0, (int)DongleTouchpadMode.Exclusive),
+            TouchpadMouseSpeed = (byte)Math.Clamp(TouchpadMouseSpeed, 1, 20),
+            TouchpadScrollSpeed = (byte)Math.Clamp(TouchpadScrollSpeed, 1, 20),
+            TouchpadScrollInvert = TouchpadScrollInvert,
+            TouchpadTapDisable = TouchpadTapDisable,
+            TouchpadAccel = (byte)Math.Clamp(TouchpadAccel, 0, 10),
             LegacyPsShortcutEnabled = LegacyPsShortcutEnabled,
             LegacyDisableMicrophone = LegacyDisableMicrophone,
             LegacyDisableSpeaker = LegacyDisableSpeaker

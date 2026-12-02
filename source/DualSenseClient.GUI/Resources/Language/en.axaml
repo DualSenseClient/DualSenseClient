@@ -267,6 +267,23 @@
     <sys:String x:Key="CustomizationPage.Dongle.GpioPin.Disabled">Disabled (255)</sys:String>
     <sys:String x:Key="CustomizationPage.Dongle.GpioMode.High">High while connected</sys:String>
     <sys:String x:Key="CustomizationPage.Dongle.GpioMode.Pulse">200 ms connect pulse</sys:String>
+    <sys:String x:Key="CustomizationPage.Dongle.Section.Touchpad">Touchpad</sys:String>
+    <sys:String x:Key="CustomizationPage.Dongle.Section.Touchpad.Description">Configure the bridge's touchpad-driven USB mouse</sys:String>
+    <sys:String x:Key="CustomizationPage.Dongle.Touchpad.Mode">Mouse mode</sys:String>
+    <sys:String x:Key="CustomizationPage.Dongle.Touchpad.Mode.Description">Off leaves the USB descriptors unchanged. Shared also sends the touchpad to games; Exclusive hides it. Enabling the mouse needs a USB reconnect.</sys:String>
+    <sys:String x:Key="CustomizationPage.Dongle.Touchpad.Mode.Off">Off</sys:String>
+    <sys:String x:Key="CustomizationPage.Dongle.Touchpad.Mode.Shared">Mouse + gamepad</sys:String>
+    <sys:String x:Key="CustomizationPage.Dongle.Touchpad.Mode.Exclusive">Mouse only</sys:String>
+    <sys:String x:Key="CustomizationPage.Dongle.Touchpad.Speed">Pointer speed</sys:String>
+    <sys:String x:Key="CustomizationPage.Dongle.Touchpad.Speed.Description">How far the pointer moves for a finger movement, 1-20. 10 is the default.</sys:String>
+    <sys:String x:Key="CustomizationPage.Dongle.Touchpad.ScrollSpeed">Scroll speed</sys:String>
+    <sys:String x:Key="CustomizationPage.Dongle.Touchpad.ScrollSpeed.Description">Two-finger scroll speed, 1-20. 10 is the default.</sys:String>
+    <sys:String x:Key="CustomizationPage.Dongle.Touchpad.Accel">Pointer acceleration</sys:String>
+    <sys:String x:Key="CustomizationPage.Dongle.Touchpad.Accel.Description">Fast swipes move further. 0 is off, 3 is the default, 10 is the maximum.</sys:String>
+    <sys:String x:Key="CustomizationPage.Dongle.Touchpad.ScrollInvert">Traditional scrolling</sys:String>
+    <sys:String x:Key="CustomizationPage.Dongle.Touchpad.ScrollInvert.Description">Off uses natural scrolling: moving two fingers down moves the content down.</sys:String>
+    <sys:String x:Key="CustomizationPage.Dongle.Touchpad.TapDisable">Disable tap to click</sys:String>
+    <sys:String x:Key="CustomizationPage.Dongle.Touchpad.TapDisable.Description">Physical clicks still work; quick taps no longer click.</sys:String>
     <!-- Forwarding -->
     <sys:String x:Key="CustomizationPage.Forwarding.Description">Forward desktop audio to the controller's speaker, headset, and haptics</sys:String>
     <sys:String x:Key="CustomizationPage.Forwarding.Haptics.Title">Haptics</sys:String>

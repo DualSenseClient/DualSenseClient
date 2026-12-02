@@ -112,11 +112,8 @@ internal static class DongleConfigProtocol
         }
 
         bool modern = body.Length >= DongleConfig.ModernBodyLength;
-        int knownLength = modern
-            ? body.Length >= DongleConfig.SleepOnDockBodyLength
-                ? DongleConfig.SleepOnDockBodyLength
-                : DongleConfig.ModernBodyLength
-            : DongleConfig.MinimumBodyLength;
+        bool touchpad = body.Length >= DongleConfig.TouchpadBodyLength;
+        int knownLength = KnownBodyLength(body.Length);
         byte[] trailingBytes = body.Length > knownLength ? body[knownLength..].ToArray() : [];
 
         DonglePollingRateMode pollingRateMode;
@@ -176,6 +173,14 @@ internal static class DongleConfigProtocol
                 : DonglePacketMode.Double,
             DisconnectOnDock = modern && body[23] == 1,
             SleepOnDock = body.Length >= DongleConfig.SleepOnDockBodyLength && body[24] == 1,
+            TouchpadMode = touchpad && body[25] <= (byte)DongleTouchpadMode.Exclusive
+                ? (DongleTouchpadMode)body[25]
+                : DongleTouchpadMode.Off,
+            TouchpadMouseSpeed = !touchpad || body[26] is < 1 or > 20 ? (byte)10 : body[26],
+            TouchpadScrollSpeed = !touchpad || body[27] is < 1 or > 20 ? (byte)10 : body[27],
+            TouchpadScrollInvert = touchpad && body[28] == 1,
+            TouchpadTapDisable = touchpad && body[29] == 1,
+            TouchpadAccel = !touchpad || body[30] > 10 ? (byte)3 : body[30],
             LegacyPsShortcutEnabled = !modern && body[14] == 1,
             LegacyDisableMicrophone = !modern && body[15] == 1,
             LegacyDisableSpeaker = !modern && body[16] == 1,
@@ -255,11 +260,17 @@ internal static class DongleConfigProtocol
             body[18] = Math.Min(config.TriggerReduce, (byte)7);
         }
 
-        int knownLength = modern
-            ? body.Length >= DongleConfig.SleepOnDockBodyLength
-                ? DongleConfig.SleepOnDockBodyLength
-                : DongleConfig.ModernBodyLength
-            : DongleConfig.MinimumBodyLength;
+        if (body.Length >= DongleConfig.TouchpadBodyLength)
+        {
+            body[25] = (byte)Math.Clamp((int)config.TouchpadMode, 0, (int)DongleTouchpadMode.Exclusive);
+            body[26] = (byte)Math.Clamp((int)config.TouchpadMouseSpeed, 1, 20);
+            body[27] = (byte)Math.Clamp((int)config.TouchpadScrollSpeed, 1, 20);
+            body[28] = (byte)(config.TouchpadScrollInvert ? 1 : 0);
+            body[29] = (byte)(config.TouchpadTapDisable ? 1 : 0);
+            body[30] = (byte)Math.Clamp((int)config.TouchpadAccel, 0, 10);
+        }
+
+        int knownLength = KnownBodyLength(body.Length);
         if (body.Length > knownLength && config.TrailingBytes.Length > 0)
         {
             int copyLength = Math.Min(config.TrailingBytes.Length, body.Length - knownLength);
@@ -267,6 +278,30 @@ internal static class DongleConfigProtocol
         }
 
         return body;
+    }
+
+    /// <summary>
+    /// Returns the length of the fields this client understands for a reported body length.
+    /// </summary>
+    /// <param name="bodyLength">Length reported by the bridge.</param>
+    private static int KnownBodyLength(int bodyLength)
+    {
+        if (bodyLength >= DongleConfig.TouchpadBodyLength)
+        {
+            return DongleConfig.TouchpadBodyLength;
+        }
+
+        if (bodyLength >= DongleConfig.SleepOnDockBodyLength)
+        {
+            return DongleConfig.SleepOnDockBodyLength;
+        }
+
+        if (bodyLength >= DongleConfig.ModernBodyLength)
+        {
+            return DongleConfig.ModernBodyLength;
+        }
+
+        return DongleConfig.MinimumBodyLength;
     }
 
     /// <summary>

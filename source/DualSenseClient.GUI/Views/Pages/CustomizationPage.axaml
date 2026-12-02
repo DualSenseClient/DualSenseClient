@@ -1580,6 +1580,62 @@
                             </ui:FASettingsExpanderItem>
                         </ui:FASettingsExpander>
 
+                        <!-- Touchpad -->
+                        <ui:FASettingsExpander Theme="{StaticResource SettingsExpanderNoAnimationStyle}"
+                                               Header="{DynamicResource CustomizationPage.Dongle.Section.Touchpad}"
+                                               Description="{DynamicResource CustomizationPage.Dongle.Section.Touchpad.Description}"
+                                               IconSource="{icm:SymbolIconSource Symbol=Cursor}"
+                                               IsExpanded="False"
+                                               IsVisible="{Binding DongleConfigEditor.SupportsTouchpad}">
+                            <ui:FASettingsExpanderItem Content="{DynamicResource CustomizationPage.Dongle.Touchpad.Mode}"
+                                                       Description="{DynamicResource CustomizationPage.Dongle.Touchpad.Mode.Description}">
+                                <ui:FASettingsExpanderItem.Footer>
+                                    <ComboBox ItemsSource="{Binding DongleTouchpadModes}"
+                                              SelectedIndex="{Binding DongleConfigEditor.TouchpadModeIndex}"
+                                              MinWidth="200" />
+                                </ui:FASettingsExpanderItem.Footer>
+                            </ui:FASettingsExpanderItem>
+                            <ui:FASettingsExpanderItem Content="{DynamicResource CustomizationPage.Dongle.Touchpad.Speed}"
+                                                       Description="{DynamicResource CustomizationPage.Dongle.Touchpad.Speed.Description}">
+                                <ui:FASettingsExpanderItem.Footer>
+                                    <controls:SliderInput Minimum="1"
+                                                          Maximum="20"
+                                                          Width="240"
+                                                          Value="{Binding DongleConfigEditor.TouchpadMouseSpeed, Mode=TwoWay}" />
+                                </ui:FASettingsExpanderItem.Footer>
+                            </ui:FASettingsExpanderItem>
+                            <ui:FASettingsExpanderItem Content="{DynamicResource CustomizationPage.Dongle.Touchpad.ScrollSpeed}"
+                                                       Description="{DynamicResource CustomizationPage.Dongle.Touchpad.ScrollSpeed.Description}">
+                                <ui:FASettingsExpanderItem.Footer>
+                                    <controls:SliderInput Minimum="1"
+                                                          Maximum="20"
+                                                          Width="240"
+                                                          Value="{Binding DongleConfigEditor.TouchpadScrollSpeed, Mode=TwoWay}" />
+                                </ui:FASettingsExpanderItem.Footer>
+                            </ui:FASettingsExpanderItem>
+                            <ui:FASettingsExpanderItem Content="{DynamicResource CustomizationPage.Dongle.Touchpad.Accel}"
+                                                       Description="{DynamicResource CustomizationPage.Dongle.Touchpad.Accel.Description}">
+                                <ui:FASettingsExpanderItem.Footer>
+                                    <controls:SliderInput Minimum="0"
+                                                          Maximum="10"
+                                                          Width="240"
+                                                          Value="{Binding DongleConfigEditor.TouchpadAccel, Mode=TwoWay}" />
+                                </ui:FASettingsExpanderItem.Footer>
+                            </ui:FASettingsExpanderItem>
+                            <ui:FASettingsExpanderItem Content="{DynamicResource CustomizationPage.Dongle.Touchpad.ScrollInvert}"
+                                                       Description="{DynamicResource CustomizationPage.Dongle.Touchpad.ScrollInvert.Description}">
+                                <ui:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding DongleConfigEditor.TouchpadScrollInvert, Mode=TwoWay}" />
+                                </ui:FASettingsExpanderItem.Footer>
+                            </ui:FASettingsExpanderItem>
+                            <ui:FASettingsExpanderItem Content="{DynamicResource CustomizationPage.Dongle.Touchpad.TapDisable}"
+                                                       Description="{DynamicResource CustomizationPage.Dongle.Touchpad.TapDisable.Description}">
+                                <ui:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding DongleConfigEditor.TouchpadTapDisable, Mode=TwoWay}" />
+                                </ui:FASettingsExpanderItem.Footer>
+                            </ui:FASettingsExpanderItem>
+                        </ui:FASettingsExpander>
+
                         <!-- GPIO integration -->
                         <ui:FASettingsExpander Theme="{StaticResource SettingsExpanderNoAnimationStyle}"
                                                Header="{DynamicResource CustomizationPage.Dongle.Section.Gpio}"

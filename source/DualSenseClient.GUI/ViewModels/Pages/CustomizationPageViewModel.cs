@@ -705,6 +705,11 @@ public partial class CustomizationPageViewModel : ObservableObject
     public ObservableCollection<string> DongleGpioModes { get; } = [];
 
     /// <summary>
+    /// Dongle touchpad mouse mode options for the dropdown, in <see cref="DongleTouchpadMode"/> order.
+    /// </summary>
+    public ObservableCollection<string> DongleTouchpadModes { get; } = [];
+
+    /// <summary>
     /// The profile currently being edited, or <c>null</c> when none exists.
     /// </summary>
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(DeleteProfileCommand))] [NotifyCanExecuteChangedFor(nameof(DuplicateProfileCommand))]
@@ -1822,6 +1827,10 @@ public partial class CustomizationPageViewModel : ObservableObject
 
         DongleGpioModes.Add(LocalizationService.GetText("CustomizationPage.Dongle.GpioMode.High"));
         DongleGpioModes.Add(LocalizationService.GetText("CustomizationPage.Dongle.GpioMode.Pulse"));
+
+        DongleTouchpadModes.Add(LocalizationService.GetText("CustomizationPage.Dongle.Touchpad.Mode.Off"));
+        DongleTouchpadModes.Add(LocalizationService.GetText("CustomizationPage.Dongle.Touchpad.Mode.Shared"));
+        DongleTouchpadModes.Add(LocalizationService.GetText("CustomizationPage.Dongle.Touchpad.Mode.Exclusive"));
     }
 
     /// <summary>
@@ -2373,7 +2382,8 @@ public partial class CustomizationPageViewModel : ObservableObject
         DongleControllerMode ControllerMode,
         bool EnableUsbSerialNumber,
         bool EnableKeyboard,
-        bool EnableWake)
+        bool EnableWake,
+        bool TouchpadMouseEnabled)
     {
         /// <summary>
         /// Captures the USB-interface subset of a configuration snapshot.
@@ -2385,7 +2395,8 @@ public partial class CustomizationPageViewModel : ObservableObject
                 config.ControllerMode,
                 config.EnableUsbSerialNumber,
                 config.EnableKeyboard,
-                config.EnableWake);
+                config.EnableWake,
+                config.TouchpadMouseEnabled);
         }
     }
 

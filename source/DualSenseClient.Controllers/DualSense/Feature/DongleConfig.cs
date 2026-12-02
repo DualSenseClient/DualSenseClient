@@ -146,6 +146,27 @@ public enum DonglePacketMode : byte
 }
 
 /// <summary>
+/// Whether the bridge drives a mouse from the DualSense touchpad.
+/// </summary>
+public enum DongleTouchpadMode : byte
+{
+    /// <summary>
+    /// Touchpad mouse is off and the USB descriptors are unchanged.
+    /// </summary>
+    Off = 0,
+
+    /// <summary>
+    /// Touchpad drives the mouse and still reaches the gamepad report.
+    /// </summary>
+    Shared = 1,
+
+    /// <summary>
+    /// Touchpad drives the mouse and is hidden from the gamepad report.
+    /// </summary>
+    Exclusive = 2
+}
+
+/// <summary>
 /// DS5Dongle configuration snapshot read from feature report <c>0xF7</c>.
 /// </summary>
 /// <remarks>
@@ -169,6 +190,11 @@ public sealed record DongleConfig
     /// Body length that first contains the sleep-on-dock byte.
     /// </summary>
     public const int SleepOnDockBodyLength = 25;
+
+    /// <summary>
+    /// Body length that first contains the touchpad mouse settings.
+    /// </summary>
+    public const int TouchpadBodyLength = 31;
 
     /// <summary>
     /// Configuration version written by current firmware.
@@ -296,6 +322,37 @@ public sealed record DongleConfig
     public bool SleepOnDock { get; init; }
 
     /// <summary>
+    /// Whether the bridge drives a mouse from the touchpad, and whether the gamepad still
+    /// receives touchpad input.
+    /// </summary>
+    public DongleTouchpadMode TouchpadMode { get; init; } = DongleTouchpadMode.Off;
+
+    /// <summary>
+    /// Touchpad mouse cursor speed (1-20, 10 is 1:1).
+    /// </summary>
+    public byte TouchpadMouseSpeed { get; init; } = 10;
+
+    /// <summary>
+    /// Two-finger scroll speed (1-20, 10 is the default).
+    /// </summary>
+    public byte TouchpadScrollSpeed { get; init; } = 10;
+
+    /// <summary>
+    /// Whether two-finger scrolling uses the traditional direction instead of natural.
+    /// </summary>
+    public bool TouchpadScrollInvert { get; init; }
+
+    /// <summary>
+    /// Whether tap-to-click is disabled, leaving only physical clicks.
+    /// </summary>
+    public bool TouchpadTapDisable { get; init; }
+
+    /// <summary>
+    /// Pointer acceleration for fast swipes (0-10, 0 off, 3 default).
+    /// </summary>
+    public byte TouchpadAccel { get; init; } = 3;
+
+    /// <summary>
     /// Legacy PS-button shortcut toggle at byte 14 on older firmware.
     /// </summary>
     public bool LegacyPsShortcutEnabled { get; init; }
@@ -346,6 +403,29 @@ public sealed record DongleConfig
         get
         {
             return BodyLength >= SleepOnDockBodyLength;
+        }
+    }
+
+    /// <summary>
+    /// Whether the body carries the touchpad mouse settings.
+    /// </summary>
+    public bool SupportsTouchpad
+    {
+        get
+        {
+            return BodyLength >= TouchpadBodyLength;
+        }
+    }
+
+    /// <summary>
+    /// Whether the touchpad mouse is active, which exposes the bridge's Consumer Control
+    /// HID interface after a USB reconnect.
+    /// </summary>
+    public bool TouchpadMouseEnabled
+    {
+        get
+        {
+            return SupportsTouchpad && TouchpadMode != DongleTouchpadMode.Off;
         }
     }
 
@@ -403,6 +483,12 @@ public sealed record DongleConfig
             PacketMode = DonglePacketMode.Double,
             DisconnectOnDock = false,
             SleepOnDock = false,
+            TouchpadMode = DongleTouchpadMode.Off,
+            TouchpadMouseSpeed = 10,
+            TouchpadScrollSpeed = 10,
+            TouchpadScrollInvert = false,
+            TouchpadTapDisable = false,
+            TouchpadAccel = 3,
             LegacyPsShortcutEnabled = false,
             LegacyDisableMicrophone = false,
             LegacyDisableSpeaker = false,

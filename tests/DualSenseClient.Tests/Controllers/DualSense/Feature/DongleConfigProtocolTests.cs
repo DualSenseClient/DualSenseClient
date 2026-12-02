@@ -400,6 +400,163 @@ public class DongleConfigProtocolTests
         });
     }
 
+    [Test]
+    public void Decode_TouchpadBody_MapsEveryField()
+    {
+        byte[] body = [.. CreateModernBody(), 1, 12, 7, 1, 1, 6];
+
+        bool decoded = DongleConfigProtocol.TryDecode(BuildReport(body), out DongleConfig config);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(decoded, Is.True);
+            Assert.That(config.BodyLength, Is.EqualTo(31));
+            Assert.That(config.SupportsTouchpad, Is.True);
+            Assert.That(config.TrailingBytes, Is.Empty);
+            Assert.That(config.TouchpadMode, Is.EqualTo(DongleTouchpadMode.Shared));
+            Assert.That(config.TouchpadMouseSpeed, Is.EqualTo(12));
+            Assert.That(config.TouchpadScrollSpeed, Is.EqualTo(7));
+            Assert.That(config.TouchpadScrollInvert, Is.True);
+            Assert.That(config.TouchpadTapDisable, Is.True);
+            Assert.That(config.TouchpadAccel, Is.EqualTo(6));
+        });
+    }
+
+    [Test]
+    public void Decode_InvalidTouchpadValues_ClampToFirmwareDefaults()
+    {
+        byte[] body = [.. CreateModernBody(), 9, 0, 21, 2, 2, 11];
+
+        bool decoded = DongleConfigProtocol.TryDecode(BuildReport(body), out DongleConfig config);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(decoded, Is.True);
+            Assert.That(config.TouchpadMode, Is.EqualTo(DongleTouchpadMode.Off));
+            Assert.That(config.TouchpadMouseSpeed, Is.EqualTo(10));
+            Assert.That(config.TouchpadScrollSpeed, Is.EqualTo(10));
+            Assert.That(config.TouchpadScrollInvert, Is.False);
+            Assert.That(config.TouchpadTapDisable, Is.False);
+            Assert.That(config.TouchpadAccel, Is.EqualTo(3));
+            Assert.That(config.TrailingBytes, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void Decode_WithoutTouchpadBytes_KeepsDefaultsAndHidesSupport()
+    {
+        byte[] body = CreateModernBody();
+
+        bool decoded = DongleConfigProtocol.TryDecode(BuildReport(body), out DongleConfig config);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(decoded, Is.True);
+            Assert.That(config.SupportsTouchpad, Is.False);
+            Assert.That(config.TouchpadMode, Is.EqualTo(DongleTouchpadMode.Off));
+            Assert.That(config.TouchpadMouseSpeed, Is.EqualTo(10));
+            Assert.That(config.TouchpadScrollSpeed, Is.EqualTo(10));
+            Assert.That(config.TouchpadAccel, Is.EqualTo(3));
+            Assert.That(config.TrailingBytes, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void Encode_TouchpadBody_RoundTripsAndPreservesTrailingBytes()
+    {
+        byte[] body = [.. CreateModernBody(), 2, 15, 4, 0, 1, 8, 0xAA, 0xBB];
+        DongleConfigProtocol.TryDecode(BuildReport(body), out DongleConfig config);
+
+        byte[] encoded = DongleConfigProtocol.Encode(config);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(encoded, Has.Length.EqualTo(33));
+            Assert.That(encoded[25..31], Is.EqualTo(new byte[]
+            {
+                2, 15, 4, 0, 1, 8
+            }));
+            Assert.That(encoded[31], Is.EqualTo(0xAA));
+            Assert.That(encoded[32], Is.EqualTo(0xBB));
+        });
+
+        Assert.That(DongleConfigProtocol.TryDecode(BuildReport(encoded), out DongleConfig roundTripped), Is.True);
+        Assert.That(DongleConfigProtocol.AreEquivalent(config, roundTripped), Is.True);
+    }
+
+    [Test]
+    public void Encode_OlderBodies_DoNotWriteTouchpadBytes()
+    {
+        foreach (byte[] original in new[]
+                 {
+                     CreateLegacyBody(), CreateModernBody()
+                 })
+        {
+            DongleConfigProtocol.TryDecode(BuildReport(original), out DongleConfig config);
+            DongleConfig edited = config with
+            {
+                TouchpadMode = DongleTouchpadMode.Exclusive,
+                TouchpadMouseSpeed = 20,
+                TouchpadScrollSpeed = 20,
+                TouchpadScrollInvert = true,
+                TouchpadTapDisable = true,
+                TouchpadAccel = 10
+            };
+
+            byte[] encoded = DongleConfigProtocol.Encode(edited);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(encoded, Has.Length.EqualTo(original.Length));
+                Assert.That(encoded, Is.EqualTo(original));
+            });
+        }
+    }
+
+    [Test]
+    public void CreateDefault_TouchpadBody_WritesFirmwareDefaults()
+    {
+        byte[] encoded = DongleConfigProtocol.Encode(DongleConfig.CreateDefault(31));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(encoded, Has.Length.EqualTo(31));
+            Assert.That(encoded[25..31], Is.EqualTo(new byte[]
+            {
+                0, 10, 10, 0, 0, 3
+            }));
+        });
+    }
+
+    [Test]
+    public void TouchpadMouseEnabled_OnlyForNonZeroMode()
+    {
+        DongleConfig off = DongleConfig.CreateDefault(31) with
+        {
+            TouchpadMode = DongleTouchpadMode.Off
+        };
+        DongleConfig shared = off with
+        {
+            TouchpadMode = DongleTouchpadMode.Shared
+        };
+        DongleConfig exclusive = off with
+        {
+            TouchpadMode = DongleTouchpadMode.Exclusive
+        };
+        DongleConfig older = DongleConfig.CreateDefault(25) with
+        {
+            TouchpadMode = DongleTouchpadMode.Shared
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(off.TouchpadMouseEnabled, Is.False);
+            Assert.That(shared.TouchpadMouseEnabled, Is.True);
+            Assert.That(exclusive.TouchpadMouseEnabled, Is.True);
+            Assert.That(older.TouchpadMouseEnabled, Is.False);
+        });
+    }
+
     private static byte[] CreateModernBody()
     {
         byte[] body = new byte[25];
