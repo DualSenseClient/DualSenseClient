@@ -252,6 +252,13 @@ public class DualSenseDevice : ControllerDevice, ILightSink, IControllerAudioSin
         }
     }
 
+    /// <summary>
+    /// Raised once when the read loop observes that the input link dropped. The HID handle
+    /// is gone even though <see cref="Dispose"/> has not run yet, so consumers can retire the
+    /// device without waiting for the OS device path to change.
+    /// </summary>
+    public event EventHandler? LinkLost;
+
     /// <inheritdoc/>
     public override ControllerType ControllerType
     {
@@ -990,9 +997,25 @@ public class DualSenseDevice : ControllerDevice, ILightSink, IControllerAudioSin
             // handle is gone, so drop output writes until the scanner disposes the
             // device instead of retrying every audio tick against a dead link.
             Volatile.Write(ref _linkLost, 1);
+            RaiseLinkLost();
         }
 
         _log.Debug($"Read loop ended for {Info.ProductName} (cancelled={ct.IsCancellationRequested}, linkLost={IsLinkLost})");
+    }
+
+    /// <summary>
+    /// Raises <see cref="LinkLost"/> without letting a failing handler interrupt the read loop.
+    /// </summary>
+    private void RaiseLinkLost()
+    {
+        try
+        {
+            LinkLost?.Invoke(this, EventArgs.Empty);
+        }
+        catch (Exception ex)
+        {
+            _log.Warning($"LinkLost handler failed for {Info.ProductName}", ex);
+        }
     }
 
     /// <summary>

@@ -56,6 +56,14 @@ public interface IHidDeviceEnumerator : IDisposable
     void StopWatching();
 
     /// <summary>
+    /// Removes a device path from the watcher's cached snapshot so a re-enumerated device at
+    /// the same path is reported as connected again. This is required for bridges that reset
+    /// their USB interface without changing the OS device path.
+    /// </summary>
+    /// <param name="devicePath">The platform device path to invalidate.</param>
+    void InvalidateDevice(string devicePath);
+
+    /// <summary>
     /// Excludes the device at the given path from all future enumeration results,
     /// so devices created by this application (e.g. virtual controllers) are not
     /// seen as real hardware.
@@ -267,6 +275,22 @@ public class HidDeviceEnumerator : IHidDeviceEnumerator
         if (thread != null && thread != Thread.CurrentThread)
         {
             thread.Join(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    /// <inheritdoc/>
+    public void InvalidateDevice(string devicePath)
+    {
+        lock (_watchLock)
+        {
+            if (_watchThread == null || _previousSnapshot == null)
+            {
+                return;
+            }
+
+            _log.Debug($"Invalidating device in watcher snapshot: {devicePath}");
+            _previousSnapshot.RemoveAll(device => string.Equals(device.Path, devicePath, StringComparison.OrdinalIgnoreCase));
+            _pendingConnected.Remove(devicePath);
         }
     }
 

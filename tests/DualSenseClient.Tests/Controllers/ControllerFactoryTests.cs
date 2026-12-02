@@ -160,6 +160,10 @@ public class ControllerFactoryTests
         {
         }
 
+        public void InvalidateDevice(string devicePath)
+        {
+        }
+
         public void ExcludeDevice(string path)
         {
         }

@@ -157,6 +157,11 @@ public sealed class ControllerScanner : IControllerScanner
                 return null;
             }
 
+            if (controller is DualSenseDevice senseDevice)
+            {
+                senseDevice.LinkLost += OnControllerLinkLost;
+            }
+
             return controller;
         }
         catch (Exception ex)
@@ -165,6 +170,30 @@ public sealed class ControllerScanner : IControllerScanner
                 $"Skipping controller that could not be opened: {info.ProductName} (VID=0x{info.VendorId:X4}, PID=0x{info.ProductId:X4}, bus={info.BusType}, path={info.Path}); it will be picked up again when it reconnects",
                 ex);
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Handles a lost input link on a device the app still owns. The HID handle is gone even
+    /// when the OS keeps the device path, so the controller is reported as disconnected and the
+    /// watcher's cached snapshot is invalidated to detect a same-path re-enumeration.
+    /// </summary>
+    private void OnControllerLinkLost(object? sender, EventArgs e)
+    {
+        if (sender is not DualSenseDevice device)
+        {
+            return;
+        }
+
+        _log.Info($"Controller input link lost: {device.Info.ProductName} ({device.ControllerType}, bus={device.ConnectionType}, path={device.Info.Path})");
+        try
+        {
+            ControllerDisconnected?.Invoke(this,
+                new ControllerConnectionEventArgs(DeviceChangeType.Disconnected, device.Info, device.ControllerType, null));
+        }
+        finally
+        {
+            _enumerator.InvalidateDevice(device.Info.Path);
         }
     }
 

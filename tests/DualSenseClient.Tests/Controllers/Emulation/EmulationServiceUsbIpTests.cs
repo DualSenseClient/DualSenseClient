@@ -2029,6 +2029,10 @@ public sealed class EmulationServiceUsbIpTests
         {
         }
 
+        public void InvalidateDevice(string devicePath)
+        {
+        }
+
         public void ExcludeDevice(string path)
         {
             lock (_lock)
