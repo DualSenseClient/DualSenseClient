@@ -19,7 +19,7 @@ from pathlib import Path
 PLATFORMS = ("win-x64", "linux-x64")
 
 HIDAPI_REPO = "libusb/hidapi"
-HIDAPI_TAG = "hidapi-0.15.0"
+HIDAPI_TAG = "hidapi-0.16.0"
 HIDAPI_DESTINATION = Path("source") / "DualSenseClient.Hid" / "native"
 HIDAPI_WIN_ASSET = "hidapi-win.zip"
 HIDAPI_WIN_MEMBER = "x64/hidapi.dll"
