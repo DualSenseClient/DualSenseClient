@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using DualSenseClient.Controllers.Devices;
 using DualSenseClient.Hid;
+using DualSenseClient.Tests.Controllers.DualSense.Input;
 
 namespace DualSenseClient.Tests.Controllers.DualSense;
 
@@ -25,9 +26,46 @@ public sealed class DualSenseDeviceLinkLostTests
         Assert.That(linkLost.Wait(WaitLimit), Is.True, "lost input link was never reported");
     }
 
+    [Test]
+    public void ReadLoop_WhenInputReadFailsOnce_RecoversWithoutRaisingLinkLost()
+    {
+        FakeHidDevice hid = new FakeHidDevice
+        {
+            RemainingReadFailures = 1,
+            ReportsToReturn = 1,
+            Report = InputReportTestData.UsbReport
+        };
+        using ManualResetEventSlim reportReceived = new ManualResetEventSlim();
+        using ManualResetEventSlim linkLost = new ManualResetEventSlim();
+        using DualSenseDevice device = new DualSenseDevice(hid, new FakeHidDeviceInfo(ConnectionType.Usb));
+        device.InputReportReceived += (_, _) => reportReceived.Set();
+        device.LinkLost += (_, _) => linkLost.Set();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(reportReceived.Wait(WaitLimit), Is.True, "read loop did not recover after a transient failure");
+            Assert.That(linkLost.IsSet, Is.False, "a transient read failure was treated as a disconnect");
+        });
+    }
+
     private sealed class FakeHidDevice : IHidDevice
     {
         public bool FailReads { get; set; }
+
+        /// <summary>
+        /// Number of upcoming reads that throw before the fake starts returning reports.
+        /// </summary>
+        public int RemainingReadFailures { get; set; }
+
+        /// <summary>
+        /// Number of valid reports to return after the injected failures.
+        /// </summary>
+        public int ReportsToReturn { get; set; }
+
+        /// <summary>
+        /// Report copied into the read buffer while <see cref="ReportsToReturn"/> is positive.
+        /// </summary>
+        public byte[]? Report { get; set; }
 
         public ushort VendorId
         {
@@ -66,6 +104,20 @@ public sealed class DualSenseDeviceLinkLostTests
             if (FailReads)
             {
                 throw new HidException("test read failure");
+            }
+
+            if (RemainingReadFailures > 0)
+            {
+                RemainingReadFailures--;
+                throw new HidException("test read failure");
+            }
+
+            if (ReportsToReturn > 0 && Report is not null)
+            {
+                ReportsToReturn--;
+                int length = Math.Min(Report.Length, count);
+                Buffer.BlockCopy(Report, 0, buffer, offset, length);
+                return length;
             }
 
             return 0;

@@ -199,7 +199,9 @@ public sealed class HidDevice : IHidDevice
 
                     if (result < 0)
                     {
-                        error = HidApi.GetError(_device);
+                        // hid_error() can still say "Success" after a failed read on
+                        // Linux; HIDAPI stores read failures in hid_read_error().
+                        error = HidApi.GetReadError(_device);
                     }
                 }
 

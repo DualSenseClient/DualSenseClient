@@ -153,11 +153,78 @@ internal static unsafe class HidApi
     private static extern IntPtr hid_error(HidDeviceHandle* device);
 
     /// <summary>
+    /// Gets a string describing the last error from <c>hid_read</c>/<c>hid_read_timeout</c>.
+    /// HIDAPI keeps read errors in a separate slot from general device errors on some
+    /// backends (notably Linux hidraw), so <c>hid_error</c> can report "Success" after a
+    /// failed read while this returns the actual cause.
+    /// </summary>
+    /// <param name="device">Open device handle.</param>
+    /// <returns>Pointer to the error string (never null for a valid handle).</returns>
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, EntryPoint = "hid_read_error", ExactSpelling = true)]
+    private static extern IntPtr hid_read_error(HidDeviceHandle* device);
+
+    /// <summary>
+    /// Gets the runtime HIDAPI version.
+    /// </summary>
+    /// <returns>Pointer to the static version struct.</returns>
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, EntryPoint = "hid_version", ExactSpelling = true)]
+    private static extern HidApiVersion* hid_version();
+
+    /// <summary>
+    /// Native HIDAPI version numbers.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct HidApiVersion
+    {
+        /// <summary>
+        /// Major version.
+        /// </summary>
+        public int Major;
+
+        /// <summary>
+        /// Minor version.
+        /// </summary>
+        public int Minor;
+
+        /// <summary>
+        /// Patch version.
+        /// </summary>
+        public int Patch;
+    }
+
+    /// <summary>
+    /// Whether the resolved native library provides <c>hid_read_error</c>, which was
+    /// added in HIDAPI 0.15.0. Linux uses the distribution's system library, so older
+    /// packages must fall back to <c>hid_error</c> instead of failing to resolve it.
+    /// </summary>
+    private static readonly Lazy<bool> HasReadError = new Lazy<bool>(DetectReadErrorSupport);
+
+    /// <summary>
     /// Gets a managed string describing the last native error.
     /// </summary>
     /// <param name="device">Device handle, or <c>null</c> for the last global error.</param>
     /// <returns>The error description, or <see cref="string.Empty"/> when unavailable.</returns>
     internal static string GetError(HidDeviceHandle* device) => HidStringMarshal.PtrToString(hid_error(device));
+
+    /// <summary>
+    /// Gets a managed string describing the last input-read error.
+    /// </summary>
+    /// <param name="device">Open device handle.</param>
+    /// <returns>The error description, or <see cref="string.Empty"/> when unavailable.</returns>
+    internal static string GetReadError(HidDeviceHandle* device)
+        => HasReadError.Value
+            ? HidStringMarshal.PtrToString(hid_read_error(device))
+            : GetError(device);
+
+    /// <summary>
+    /// Checks whether the resolved native library provides <c>hid_read_error</c>.
+    /// </summary>
+    /// <returns><c>true</c> for HIDAPI 0.15.0 and newer.</returns>
+    private static bool DetectReadErrorSupport()
+    {
+        HidApiVersion* version = hid_version();
+        return version != null && (version->Major > 0 || version->Minor >= 15);
+    }
 
     /// <summary>
     /// Gets a managed string describing the last global (non-device-specific) native error.

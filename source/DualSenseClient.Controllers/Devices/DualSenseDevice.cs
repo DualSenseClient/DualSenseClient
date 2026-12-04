@@ -55,6 +55,19 @@ public class DualSenseDevice : ControllerDevice, ILightSink, IControllerAudioSin
     private const int MaxMicrophoneLevel = 64;
 
     /// <summary>
+    /// Number of times a failed input read is retried before the link is declared lost.
+    /// On Linux, HIDAPI's hidraw backend can return a one-off read error while the
+    /// device is still enumerated and writable (for example an interrupted poll), so a
+    /// single failure must not tear down an otherwise healthy connection.
+    /// </summary>
+    private const int InputReadRetryCount = 3;
+
+    /// <summary>
+    /// Delay between input-read retries, giving a transient error time to clear.
+    /// </summary>
+    private const int InputReadRetryDelayMs = 20;
+
+    /// <summary>
     /// Bluetooth output report sequence tag; only the low nibble is transmitted.
     /// </summary>
     private byte _outputSequence;
@@ -955,7 +968,7 @@ public class DualSenseDevice : ControllerDevice, ILightSink, IControllerAudioSin
         {
             try
             {
-                int result = ReadInput(buffer, 0, buffer.Length, 25);
+                int result = ReadInputWithRetry(buffer, ct);
 
                 if (ct.IsCancellationRequested)
                 {
@@ -1001,6 +1014,32 @@ public class DualSenseDevice : ControllerDevice, ILightSink, IControllerAudioSin
         }
 
         _log.Debug($"Read loop ended for {Info.ProductName} (cancelled={ct.IsCancellationRequested}, linkLost={IsLinkLost})");
+    }
+
+    /// <summary>
+    /// Reads one input report, retrying a few times so a transient HIDAPI/hidraw
+    /// failure is not mistaken for a disconnected controller. Persistent failures
+    /// still surface as <see cref="HidException"/> for the read loop to report.
+    /// </summary>
+    /// <param name="buffer">Report buffer.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>Bytes read, or zero when no report arrived before the timeout.</returns>
+    private int ReadInputWithRetry(byte[] buffer, CancellationToken ct)
+    {
+        for (int attempt = 1;; attempt++)
+        {
+            try
+            {
+                return ReadInput(buffer, 0, buffer.Length, 25);
+            }
+            catch (HidException ex) when (attempt <= InputReadRetryCount && !ct.IsCancellationRequested)
+            {
+                _log.Debug(
+                    $"Input read failed for {Info.ProductName}; retry {attempt}/{InputReadRetryCount} in {InputReadRetryDelayMs} ms",
+                    ex);
+                Thread.Sleep(InputReadRetryDelayMs);
+            }
+        }
     }
 
     /// <summary>
