@@ -53,22 +53,28 @@ Normally no:
 ### Does the app support the DS5Dongle?
 
 Yes. The DS5Dongle is detected as a USB DualSense bridge. The app shows its firmware, link
-signal, and audio-stream state on the [Device Information](guides/device-info.md) page, and
-exposes its on-bridge settings under **Customization → Dongle Configuration**. See the
+signal, and audio-stream state on the [Device Information](guides/device-info.md) page,
+exposes its on-bridge settings under **Customization → Dongle Configuration**, and can
+install a firmware `.uf2` under **Settings → DS5Dongle**. See the
 [DS5Dongle Bridge guide](guides/dongle.md).
 
-Support is tracked against the official
-[DualSenseClient/DS5Dongle](https://github.com/DualSenseClient/DS5Dongle) repository. The
-latest commit there is the supported firmware revision; forked or unmerged firmware changes
-are not tracked.
+[awalol/DS5Dongle](https://github.com/awalol/DS5Dongle) is the official project, and its
+release firmware is the most compatible with this app.
+[DualSenseClient/DS5Dongle](https://github.com/DualSenseClient/DS5Dongle) contains the
+upstream commits used to track compatibility. Compatibility is tracked commit by commit;
+if an upstream commit is missing from that repository, changes in it are not supported.
+Forked or unmerged firmware changes are not tracked.
 
 ### Can I play game audio through the controller?
 
 Yes — audio can be played to your desktop speakers, the DualSense speaker, or the haptics, each independently. See the [Audio Playback guide](guides/audio.md). With a DS5Dongle, the bridge's microphone and speaker routes are configured on the [DS5Dongle Bridge](guides/dongle.md#dongle-configuration) page.
 
-### Can the app update my controller's firmware?
+### Can the app update firmware?
 
-No. The app can _display_ firmware versions on the [Device Information](guides/device-info.md) page, but firmware updates must be performed through Sony's official tools.
+The DualSense controller's own firmware must be updated through Sony's official tools. The
+app can _display_ controller firmware versions on the [Device Information](guides/device-info.md)
+page. It can update a **DS5Dongle** bridge from a `.uf2` file you select under **Settings →
+DS5Dongle → Firmware update**; see [Firmware Updates](guides/dongle.md#firmware-updates).
 
 ### How does virtual controller emulation help in games?
 

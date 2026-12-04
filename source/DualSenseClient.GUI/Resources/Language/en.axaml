@@ -656,12 +656,47 @@
     <sys:String x:Key="AutoProfilesPage.Unsupported.Description">Foreground-app switching needs Windows focus tracking.</sys:String>
     <sys:String x:Key="AutoProfilesPage.Unsupported.Title">Not supported on this platform</sys:String>
 
+    <!-- DongleFirmwareDialog -->
+    <sys:String x:Key="DongleFirmwareDialog.Board.Unknown">RP2 board</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.Close">Close</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.Error.BoardMismatch">This firmware targets a different board.</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.Error.CopyFailed">The firmware could not be copied. Check the connection and try again.</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.Error.DestinationUnavailable">The dongle bootloader volume is no longer available. Reconnect it and refresh.</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.Error.FileNotFound">The selected firmware file no longer exists.</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.Error.InvalidUf2File">The selected file is not a valid UF2 firmware.</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.Error.NotUf2File">Select a .uf2 firmware file.</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.Error.UnsupportedFamily">This firmware targets a different chip.</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.FileType">UF2 firmware</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.Install">Install firmware...</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.PickTitle">Select DS5Dongle firmware</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.Refresh">Refresh</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.Status.Checking">Checking for the dongle bootloader...</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.Status.Detected">BOOTSEL mode detected</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.Status.DetectedDetail">{0} at {1}</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.Status.Failed">Firmware update failed</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.Status.Installed">Firmware installed</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.Status.InstalledDetail">The dongle is restarting with the new firmware.</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.Status.Installing">Installing {0}...</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.Status.MultipleDetected">Multiple bootloader volumes detected</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.Status.MultipleDetectedDetail">Select the dongle's bootloader volume below, then click Install firmware.</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.Status.SelectedDetail">Selected {0}</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.Status.NotDetected">Dongle not in BOOTSEL mode</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.Status.NotDetectedDetail">Hold the dongle's BOOTSEL button while plugging it in to enter BOOTSEL mode. If the DS5Dongle firmware is already running, you can press BOOTSEL three times instead. Then click Refresh.</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.Title">DS5Dongle firmware</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.VolumePicker.Label">Bootloader volume</sys:String>
+    <sys:String x:Key="DongleFirmwareDialog.VolumePicker.Warning">Make sure the selected volume belongs to the DS5Dongle, not another RP2 board.</sys:String>
+
     <!-- SettingsPage -->
     <!-- Debug -->
     <sys:String x:Key="SettingsPage.Debug.Description">Logging and diagnostics</sys:String>
     <sys:String x:Key="SettingsPage.Debug.LogLevel.Description">Set the minimum logging verbosity</sys:String>
     <sys:String x:Key="SettingsPage.Debug.LogLevel.Title">Log Level</sys:String>
     <sys:String x:Key="SettingsPage.Debug.Title">Debug</sys:String>
+    <!-- Dongle -->
+    <sys:String x:Key="SettingsPage.Dongle.Description">Dongle firmware and bootloader tools</sys:String>
+    <sys:String x:Key="SettingsPage.Dongle.Firmware.Description">Check for BOOTSEL mode and install a .uf2 firmware file</sys:String>
+    <sys:String x:Key="SettingsPage.Dongle.Firmware.Title">Firmware update</sys:String>
+    <sys:String x:Key="SettingsPage.Dongle.Title">DS5Dongle</sys:String>
     <!-- Header -->
     <sys:String x:Key="SettingsPage.Header.AppName">DualSense Client</sys:String>
     <sys:String x:Key="SettingsPage.Header.Github">GitHub</sys:String>

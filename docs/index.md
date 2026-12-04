@@ -17,13 +17,16 @@ Built with .NET and Avalonia, it connects over USB, Bluetooth, or a DS5Dongle US
 | DualSense (USB)       |    ✅     | Full support                                              |
 | DualSense (Bluetooth) |    ✅     | Full support including speaker and haptics audio          |
 | DualSense Edge        |    ✅     | Full support including Fn buttons and paddles<sup>1</sup> |
-| DualSense via DS5Dongle |  ✅     | USB bridge with bridge status and configuration           |
+| DualSense via DS5Dongle |  ✅     | USB bridge with status, configuration, and firmware update |
 
 <sup>1. Implemented but not yet verified on real hardware — no Edge device was available during development.</sup>
 
-DS5Dongle support tracks the latest commit in the official
-[DualSenseClient/DS5Dongle](https://github.com/DualSenseClient/DS5Dongle) repository;
-fork-only or unmerged firmware changes are not tracked.
+[awalol/DS5Dongle](https://github.com/awalol/DS5Dongle) is the official DS5Dongle
+project, and its release firmware is the most compatible with this app.
+[DualSenseClient/DS5Dongle](https://github.com/DualSenseClient/DS5Dongle) contains the
+upstream commits used to track compatibility. Compatibility is tracked commit by commit;
+if an upstream commit is missing from that repository, changes in it are not supported.
+Fork-only or unmerged firmware changes are not tracked.
 
 ---
 
@@ -43,7 +46,7 @@ fork-only or unmerged firmware changes are not tracked.
 
     ***
 
-    Bridge firmware, link signal, audio streams, and on-bridge configuration.
+    Firmware updates, link signal, audio streams, and on-bridge configuration.
 
     [:material-arrow-right: DS5Dongle Bridge](guides/dongle.md)
 

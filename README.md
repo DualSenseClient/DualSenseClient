@@ -39,12 +39,15 @@ DualSense Client
 | DualSense (USB)         | ✅        | Full support                                              |
 | DualSense (Bluetooth)   | ✅        | Full support including speaker and haptics audio          |
 | DualSense Edge          | ✅        | Full support including Fn buttons and paddles<sup>1</sup> |
-| DualSense via DS5Dongle | ✅        | USB bridge; bridge status and on-bridge configuration     |
+| DualSense via DS5Dongle | ✅        | USB bridge; status, configuration, and firmware updates     |
 
 <sup><i>1. Implemented but not yet verified on real hardware — no Edge device was available during development.</i></sup>
 
-DS5Dongle support tracks the latest commit in the
-[official DualSenseClient/DS5Dongle repository](https://github.com/DualSenseClient/DS5Dongle).
+[awalol/DS5Dongle](https://github.com/awalol/DS5Dongle) is the official DS5Dongle project,
+and its release firmware is the most compatible with DualSense Client.
+[DualSenseClient/DS5Dongle](https://github.com/DualSenseClient/DS5Dongle) contains the
+upstream commits used to track compatibility. Compatibility is tracked commit by commit;
+if an upstream commit is missing from that repository, changes in it are not supported.
 Forked or unmerged firmware changes are not tracked.
 
 ## Features
@@ -93,6 +96,9 @@ Forked or unmerged firmware changes are not tracked.
 - On-bridge configuration covers haptics and speaker gain, trigger feedback reduction, audio buffer and packet mode, lock-volume modes, polling rate, idle/dock behavior, microphone/speaker routes, controller mode, USB serial/keyboard/wake, and status GPIO
 - Read, Save to Flash, Reconnect USB, and Reset to Defaults actions, with automatic apply and reconnect warnings
 - Supports current v5 firmware (24/25-byte layout) and the original 19-byte legacy layout
+- **Firmware update** under **Settings → DS5Dongle**: detects the RP2 bootloader volume, validates the selected `.uf2`, and installs it; if multiple RP2 volumes are mounted, a picker lets you choose the dongle's volume
+- Enter BOOTSEL by holding **BOOTSEL** while connecting (primary; works without running firmware), or press **BOOTSEL** three times only when the DS5Dongle firmware is already running
+- The app does not download firmware; get release images from [awalol/DS5Dongle](https://github.com/awalol/DS5Dongle/releases)
 
 See the [DS5Dongle Bridge guide](https://dualsenseclient.github.io/DualSenseClient/guides/dongle/) for details.
 
@@ -127,7 +133,7 @@ See the [DS5Dongle Bridge guide](https://dualsenseclient.github.io/DualSenseClie
 - **Linux** — no .NET installation required (self-contained build)
 - **PipeWire** (Linux audio forwarding) — required for the system-output and specific-application sources; install the standard PipeWire packages so `pw-record`, `pw-dump`, and `pw-link` are on `PATH`
 - **PlayStation 5 DualSense controller** (wired USB, Bluetooth, or DS5Dongle USB bridge)
-- **DS5Dongle** (optional) — USB Bluetooth bridge; use the latest official firmware, no extra driver required
+- **DS5Dongle** (optional) — USB Bluetooth bridge; use the latest official firmware from [awalol/DS5Dongle](https://github.com/awalol/DS5Dongle), no extra driver required
 - **HidHide** (optional, Windows only) — driver for hiding physical controllers from other applications; see [nefarius/HidHide](https://github.com/nefarius/HidHide)
 - **USB/IP** (optional, virtual controller emulation only) — the built-in emulation engine attaches virtual devices through it:
     - Windows: [usbip-win2](https://github.com/vadimgrn/usbip-win2)
@@ -183,7 +189,7 @@ Requires the .NET 10 SDK. Releases are produced automatically by CI for Windows 
 - **Controller not detected**: Make sure you have the latest DualSense firmware and try USB instead of Bluetooth
 - **Controller not detected on Linux**: Check that the udev rule is installed (see the [hidapi udev rules](https://github.com/libusb/hidapi/blob/master/udev/69-hid.rules) reference above), or run the application with elevated privileges
 - **Bluetooth connection issues**: Restart the Bluetooth service or pair the controller again through your system settings
-- **DS5Dongle issues**: Pair the controller to the bridge, update the bridge firmware from the [official repository](https://github.com/DualSenseClient/DS5Dongle), and use **Reconnect USB** after USB-descriptor changes. If the link signal stays at `0`, turn the controller on and enable **Auto-refresh status** on Device Info. See the [DS5Dongle Bridge guide](https://dualsenseclient.github.io/DualSenseClient/guides/dongle/)
+- **DS5Dongle issues**: Pair the controller to the bridge, update the bridge firmware from the [official DS5Dongle releases](https://github.com/awalol/DS5Dongle/releases) or **Settings → DS5Dongle → Firmware update**, and use **Reconnect USB** after USB-descriptor changes. If the link signal stays at `0`, turn the controller on and enable **Auto-refresh status** on Device Info. See the [DS5Dongle Bridge guide](https://dualsenseclient.github.io/DualSenseClient/guides/dongle/)
 - **Missing .NET runtime on Windows**: Install the required .NET 10 Desktop Runtime from Microsoft's website
 - **Virtual controller does not appear**: Install the USB/IP backend (Windows: [usbip-win2](https://github.com/vadimgrn/usbip-win2); Linux: the Linux helper and the `usbip` package) and restart the app
 - **A game receives double input**: Install the HidHide driver (Windows) or the Linux helper (Linux) and enable the hide toggle for the physical controller on its Device Info page

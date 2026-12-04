@@ -41,12 +41,19 @@ labels it **Dongle** while keeping the transport USB.
 
 - **The dongle is not detected** — make sure the controller is paired to the bridge, then
   reconnect the bridge over USB. The bridge must expose its firmware/configuration vendor
-  reports; update the bridge firmware if it is very old. Support tracks the latest commit in
-  the official [DualSenseClient/DS5Dongle](https://github.com/DualSenseClient/DS5Dongle)
-  repository.
-- **Dongle Configuration is unavailable** — update the bridge firmware. The page supports
-  current v5 firmware (24/25-byte layout) and the original 19-byte legacy layout, and
-  rejects unsupported intermediate layouts.
+  reports; update the bridge firmware if it is very old. The official firmware is published
+  by [awalol/DS5Dongle](https://github.com/awalol/DS5Dongle); the client tracks
+  compatibility commit by commit in
+  [DualSenseClient/DS5Dongle](https://github.com/DualSenseClient/DS5Dongle), so upstream
+  commits missing from that repository are not supported.
+- **Dongle Configuration is unavailable** — update the bridge firmware with **Settings →
+  DS5Dongle → Firmware update**. The page supports current v5 firmware (24/25-byte layout)
+  and the original 19-byte legacy layout, and rejects unsupported intermediate layouts.
+- **The firmware updater cannot find the dongle** — the dongle must be in BOOTSEL mode and
+  its volume must be mounted. Unplug it, hold **BOOTSEL**, and plug it back in; this works
+  even when the firmware is missing. The triple-click shortcut only works when the
+  DS5Dongle firmware is already running. Wait for the `RP2350`/`RPI-RP2` volume, then click
+  **Refresh**. See [Firmware Updates](guides/dongle.md#firmware-updates).
 - **Link signal stays at 0** — the firmware returns its cached reading and starts a new
   measurement in the background. Turn the controller on, then open Device Info with
   **Auto-refresh status** enabled. See

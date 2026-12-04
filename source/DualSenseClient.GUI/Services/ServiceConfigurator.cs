@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using DualSenseClient.Bluetooth;
 using DualSenseClient.Controllers;
 using DualSenseClient.Controllers.DualSense.Audio;
+using DualSenseClient.Controllers.DualSense.Dongle;
 using DualSenseClient.Controllers.Emulation;
 using DualSenseClient.Controllers.Profiles;
 using DualSenseClient.Controllers.SpecialActions;
@@ -49,6 +50,7 @@ public abstract class ServiceConfigurator
 
         // Services
         services.AddSingleton<IMessageBoxService, MessageBoxService>();
+        services.AddSingleton<IDongleFirmwareDialogService, DongleFirmwareDialogService>();
         services.AddSingleton<INotificationPopupService, NotificationPopupService>();
         services.AddSingleton<ThemeService>();
         services.AddSingleton<NavigationService>();
@@ -76,6 +78,7 @@ public abstract class ServiceConfigurator
         services.AddSingleton<AudioApplicationService>();
 
         // Controllers
+        services.AddSingleton<DongleFirmwareService>();
         services.AddSingleton<IHidDeviceEnumerator, HidDeviceEnumerator>();
         services.AddSingleton<IControllerScanner, ControllerScanner>();
         services.AddSingleton<IControllerTracker, ControllerTracker>();

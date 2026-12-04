@@ -100,6 +100,18 @@
                 </ui:FASettingsExpanderItem>
             </ui:FASettingsExpander>
 
+            <!-- DS5Dongle -->
+            <ui:FASettingsExpander Header="{DynamicResource SettingsPage.Dongle.Title}"
+                                   Description="{DynamicResource SettingsPage.Dongle.Description}"
+                                   IconSource="{icm:SymbolIconSource Symbol=DeveloperBoard}"
+                                   IsExpanded="False">
+                <ui:FASettingsExpanderItem Content="{DynamicResource SettingsPage.Dongle.Firmware.Title}"
+                                           Description="{DynamicResource SettingsPage.Dongle.Firmware.Description}"
+                                           IsClickEnabled="True"
+                                           Command="{Binding OpenDongleFirmwareCommand}"
+                                           ActionIconSource="{icm:SymbolIconSource Symbol=ArrowDownload}" />
+            </ui:FASettingsExpander>
+
             <!-- UI settings -->
             <ui:FASettingsExpander Header="{DynamicResource SettingsPage.Ui.Title}"
                                    Description="{DynamicResource SettingsPage.Ui.Description}"

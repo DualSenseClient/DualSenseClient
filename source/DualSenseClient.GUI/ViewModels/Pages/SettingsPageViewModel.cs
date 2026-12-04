@@ -63,6 +63,11 @@ public partial class SettingsPageViewModel : ObservableObject
     private readonly IMessageBoxService _messageBox;
 
     /// <summary>
+    /// Dialog service for the DS5Dongle firmware update popup.
+    /// </summary>
+    private readonly IDongleFirmwareDialogService _dongleFirmwareDialog;
+
+    /// <summary>
     /// Logger instance.
     /// </summary>
     private readonly DualSenseClientLogger _log = DualSenseClientLogger.For("SettingsPage");
@@ -606,6 +611,7 @@ public partial class SettingsPageViewModel : ObservableObject
         _themeService = App.Services.GetRequiredService<ThemeService>();
         _popups = App.Services.GetRequiredService<INotificationPopupService>();
         _messageBox = App.Services.GetRequiredService<IMessageBoxService>();
+        _dongleFirmwareDialog = App.Services.GetRequiredService<IDongleFirmwareDialogService>();
         _suppressUpdates = true;
         try
         {
@@ -915,6 +921,13 @@ public partial class SettingsPageViewModel : ObservableObject
             IsChecking = false;
         }
     }
+
+    /// <summary>
+    /// Opens the DS5Dongle firmware update dialog.
+    /// </summary>
+    [RelayCommand]
+    private async Task OpenDongleFirmwareAsync() =>
+        await _dongleFirmwareDialog.ShowAsync();
 
     /// <summary>
     /// Downloads the update asset behind a non-closable progress dialog.

@@ -56,6 +56,10 @@ Use the **Refresh** button in the Firmware header to re-read all values from the
 - **Model revision**, hardware version, and hardware generation
 - **Build date** and **Build time** of the installed firmware
 
+These values describe the controller. With a DS5Dongle, the bridge's own firmware version
+is shown under **Bridge Status**; to update it, use **Settings → DS5Dongle → Firmware
+update** and see [Firmware Updates](dongle.md#firmware-updates).
+
 ---
 
 Controller hiding lives on this page; virtual controller emulation has its own [Emulation page](virtual-controller.md). DS5Dongle status and configuration are described in the [DS5Dongle Bridge guide](dongle.md). The title-bar Scan/Disconnect controls are described in [Settings](settings.md#other-window-controls).

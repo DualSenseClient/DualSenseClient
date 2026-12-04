@@ -28,6 +28,11 @@
             <Setter Property="Margin"
                     Value="0" />
         </Style>
+        <!-- Disable the ContentDialog close button while a firmware install is running. -->
+        <Style Selector="ui|FAContentDialog.firmware-installing /template/ Button#CloseButton">
+            <Setter Property="IsEnabled"
+                    Value="False" />
+        </Style>
         <!-- Custom Controls -->
         <StyleInclude Source="/Controls/Controls.axaml" />
     </Application.Styles>

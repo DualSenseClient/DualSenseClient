@@ -9,6 +9,12 @@ The **Settings** page controls updates, appearance, window behavior, notificatio
 - **Check for updates** — the button in the Settings header checks immediately.
 - When an update is available, the same header button becomes **Update** and starts the download.
 
+## DS5Dongle
+
+- **Firmware update** — checks for a mounted RP2 bootloader volume and installs a `.uf2` file you select. Use **Refresh** after putting the dongle into BOOTSEL mode.
+- If more than one RP2 bootloader volume is mounted, choose the dongle's volume in the **Bootloader volume** picker. The dialog warns you not to flash another RP2 board.
+- The app does not download firmware; get release images from [awalol/DS5Dongle](https://github.com/awalol/DS5Dongle/releases). See [Firmware Updates](dongle.md#firmware-updates).
+
 ## UI
 
 ### Theme

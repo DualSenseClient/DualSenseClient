@@ -1,0 +1,52 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DualSenseClient.GUI.ViewModels.Dialogs"
+             x:Class="DualSenseClient.GUI.Views.Dialogs.DongleFirmwareDialog"
+             x:DataType="vm:DongleFirmwareDialogViewModel"
+             Width="460">
+    <StackPanel Spacing="12">
+        <StackPanel Spacing="4">
+            <TextBlock Text="{Binding StatusTitle}"
+                       FontWeight="SemiBold"
+                       TextWrapping="Wrap" />
+            <TextBlock Text="{Binding StatusDetail}"
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                       TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel IsVisible="{Binding HasMultipleVolumes}"
+                    Spacing="4">
+            <TextBlock Text="{DynamicResource DongleFirmwareDialog.VolumePicker.Label}"
+                       FontWeight="SemiBold" />
+            <ComboBox ItemsSource="{Binding Volumes}"
+                      SelectedItem="{Binding SelectedVolume, Mode=TwoWay}"
+                      IsEnabled="{Binding !IsBusy}"
+                      HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:DongleVolumeChoice">
+                        <TextBlock Text="{Binding DisplayName}"
+                                   TextWrapping="Wrap" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock Text="{DynamicResource DongleFirmwareDialog.VolumePicker.Warning}"
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                       TextWrapping="Wrap" />
+        </StackPanel>
+        <ProgressBar IsVisible="{Binding ShowProgress}"
+                     IsIndeterminate="{Binding IsProgressIndeterminate}"
+                     Minimum="0"
+                     Maximum="100"
+                     Value="{Binding Progress}" />
+        <StackPanel Orientation="Horizontal"
+                    Spacing="8"
+                    HorizontalAlignment="Right">
+            <Button Content="{DynamicResource DongleFirmwareDialog.Refresh}"
+                    Command="{Binding RefreshCommand}"
+                    IsEnabled="{Binding !IsBusy}" />
+            <Button Content="{DynamicResource DongleFirmwareDialog.Install}"
+                    Classes="accent"
+                    Click="OnInstallClick"
+                    IsEnabled="{Binding CanInstall}" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

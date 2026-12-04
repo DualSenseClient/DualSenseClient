@@ -12,16 +12,85 @@ formats, raw input, and audio use the wired path — but the controller picker a
     is still presented as a DualSense Edge, with the same Edge buttons and paddles.
 
 !!! note "Firmware source"
-    DS5Dongle support is tracked against the official
-    [DualSenseClient/DS5Dongle](https://github.com/DualSenseClient/DS5Dongle) repository.
-    The latest commit there is the supported firmware revision for this client. Forked or
-    unmerged firmware changes may work, but they are not tracked or tested here.
+    [awalol/DS5Dongle](https://github.com/awalol/DS5Dongle) is the official DS5Dongle
+    project, and its release firmware is the most compatible with DualSense Client.
+    [DualSenseClient/DS5Dongle](https://github.com/DualSenseClient/DS5Dongle) contains the
+    upstream commits used to track client compatibility. Compatibility is tracked commit
+    by commit; if an upstream commit is missing from that repository, changes in it are
+    not supported by the client. Fork-only or unmerged changes may work, but they are not
+    tracked or tested here.
 
 ## Requirements
 
 - A DS5Dongle bridge with firmware that exposes its status and configuration endpoints.
 - The controller paired to the bridge. The host does not need to pair with the controller.
 - No extra driver on Windows or Linux; the bridge uses the standard USB HID and audio stack.
+
+## Firmware Updates
+
+DualSense Client can flash a DS5Dongle `.uf2` without leaving the app. It detects the
+dongle's RP2 bootloader volume, validates the image, and copies it to the volume.
+
+![Firmware update dialog with a detected bootloader volume](../assets/images/dongle-firmware-update.png)
+
+1. Download the release `.uf2` for your board from
+   [awalol/DS5Dongle releases](https://github.com/awalol/DS5Dongle/releases). The standard
+   Pico 2 W image is `ds5-bridge-<version>.uf2`; other board builds are bundled in
+   `other board.zip`.
+2. Open **Settings → DS5Dongle → Firmware update**.
+3. Put the dongle into BOOTSEL mode by holding **BOOTSEL** while plugging it into USB.
+   This is the primary method and works even if the dongle firmware is missing or not
+   running.
+4. If the DS5Dongle firmware is already installed and running, you can instead press
+   **BOOTSEL** three times to reboot into BOOTSEL mode. This shortcut is not available
+   when the firmware is not running.
+5. Wait for the bootloader volume to appear (`RP2350` or `RPI-RP2`), then click
+   **Refresh**.
+6. If more than one RP2 volume is detected, choose the dongle's volume in the
+   **Bootloader volume** picker. Check the board, label, and path before continuing.
+7. Click **Install firmware...**, select the `.uf2`, and wait for the copy to finish.
+   The dongle restarts automatically when the firmware has been written.
+
+!!! note "The app does not download firmware"
+    The updater only writes a file you select. Download release firmware from
+    [awalol/DS5Dongle](https://github.com/awalol/DS5Dongle) or build it from source.
+    It validates the UF2 structure and chip family, not the firmware's origin, so only
+    install files you trust.
+
+!!! warning "Choose the correct volume"
+    Any mounted RP2 board in BOOTSEL mode is detected, not only the dongle. When the
+    picker is shown, select the volume that belongs to the DS5Dongle. Flashing another
+    RP2 board does not update the dongle.
+
+!!! tip "Manual fallback"
+    The dongle's bootloader is standard RP2 mass storage, so you can still drag the
+    `.uf2` onto the `RP2350`/`RPI-RP2` volume in Explorer or Finder.
+
+If the dialog reports **Dongle not in BOOTSEL mode**, unplug the dongle, hold **BOOTSEL**,
+and plug it back in. Check that the USB cable carries data, then click **Refresh**. The
+triple-click shortcut only works when the DS5Dongle firmware is already running. On Linux
+the volume must be mounted; the app does not mount it automatically.
+
+### Community forks
+
+The official firmware is the best default and the version this client tracks. Community
+forks are available if you need their extra features, but they may change the
+configuration layout, protocol behavior, or supported hardware, and are not tracked by
+the client.
+
+| Fork | Adds |
+| ---- | ---- |
+| [loteran/DS5Dongle](https://github.com/loteran/DS5Dongle) | Audio-driven haptics: bass and impact sounds become rumble without game-side haptic support. |
+| [SundayMoments/DS5_Bridge](https://github.com/SundayMoments/DS5_Bridge) | More customization, including audio, haptics, trigger strength, lighting, remapping, and shortcuts. |
+| [artzox/DS5Dongle](https://github.com/artzox/DS5Dongle) | Expanded simulated haptics, audio-leak, trigger vibrations, gyro aiming, and automated profile loading. |
+| [MarcelineVPQ/DS5Dongle-OLED-Edition](https://github.com/MarcelineVPQ/DS5Dongle-OLED-Edition) | Adds an OLED status/configuration display with multi-controller pairing and lightbar controls. |
+| [zurce/DS5Dongle-OLED](https://github.com/zurce/DS5Dongle-OLED) | Another OLED-display fork. |
+
+See the official README's
+[Community Fork](https://github.com/awalol/DS5Dongle#community-fork) section for the
+current list. If a fork changes the configuration format, the app's **Dongle
+Configuration** page may report that the report is unavailable; use that fork's own
+configuration tool in that case.
 
 ## Bridge Status
 
@@ -178,8 +247,8 @@ The configuration page supports current v5 firmware with the 31-byte layout (inc
 the touchpad settings), the earlier 24/25-byte layout, and the original 19-byte legacy
 layout. Firmware versions older than v5 and intermediate 20–23-byte v5 layouts are
 rejected rather than guessed at. Bytes beyond a layout this client understands round-trip
-as opaque trailing bytes. Update the bridge firmware if the page reports that the
-configuration report is unavailable.
+as opaque trailing bytes. Update the bridge firmware with **Settings → DS5Dongle →
+Firmware update** if the page reports that the configuration report is unavailable.
 
 ## Related Pages
 
