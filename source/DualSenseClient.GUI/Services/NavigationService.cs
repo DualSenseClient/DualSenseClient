@@ -112,6 +112,19 @@ public class NavigationService
     }
 
     /// <summary>
+    /// Restores item selection to the current page without navigating. Used after
+    /// action items that open a dialog instead of a page (e.g. Donate), whose
+    /// invocation must not leave them selected.
+    /// </summary>
+    public void RestoreSelection()
+    {
+        if (_currentPageTag is not null)
+        {
+            UpdateSelection(_currentPageTag);
+        }
+    }
+
+    /// <summary>
     /// Sets IsSelected on the matching NavigationViewItem to keep the UI in sync.
     /// Searches both <c>MenuItems</c> and <c>FooterMenuItems</c>.
     /// </summary>

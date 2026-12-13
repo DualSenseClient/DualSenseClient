@@ -126,4 +126,34 @@ public class SettingsModelTests
         ui.ShowBatteryPercentage = false;
         Assert.That(ui.ShowBatteryPercentage, Is.False);
     }
+
+    [Test]
+    public void UiSettings_Default_WeeklyDonatePromptIsTrue()
+    {
+        UiSettings ui = new UiSettings();
+        Assert.That(ui.WeeklyDonatePrompt, Is.True);
+    }
+
+    [Test]
+    public void UiSettings_CanSetWeeklyDonatePrompt()
+    {
+        UiSettings ui = new UiSettings();
+        ui.WeeklyDonatePrompt = false;
+        Assert.That(ui.WeeklyDonatePrompt, Is.False);
+    }
+
+    [Test]
+    public void UiSettings_Default_LastDonatePromptIsDefault()
+    {
+        UiSettings ui = new UiSettings();
+        Assert.That(ui.LastDonatePrompt, Is.EqualTo(default(DateOnly)));
+    }
+
+    [Test]
+    public void UiSettings_CanSetLastDonatePrompt()
+    {
+        UiSettings ui = new UiSettings();
+        ui.LastDonatePrompt = new DateOnly(2026, 12, 6);
+        Assert.That(ui.LastDonatePrompt, Is.EqualTo(new DateOnly(2026, 12, 6)));
+    }
 }

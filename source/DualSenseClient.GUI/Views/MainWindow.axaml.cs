@@ -111,7 +111,8 @@ public partial class MainWindow : FAAppWindow
     }
 
     /// <summary>
-    /// Shows the what's-new popup on first opening after an in-app update.
+    /// Shows the what's-new popup on first opening after an in-app update,
+    /// then the weekly support prompt when due.
     /// Never throws; failures are skipped so startup is unaffected.
     /// </summary>
     private async void OnFirstOpened(object? sender, EventArgs e)
@@ -120,7 +121,8 @@ public partial class MainWindow : FAAppWindow
         {
             Opened -= OnFirstOpened;
             ApplyBackdrop();
-            await ShowWhatsNewAsync();
+            bool whatsNewShown = await ShowWhatsNewAsync();
+            await ShowDonatePromptIfDueAsync(whatsNewShown);
         }
         catch (Exception ex)
         {
@@ -133,7 +135,7 @@ public partial class MainWindow : FAAppWindow
     /// newer than the last seen version. The changelog is only ever fetched here:
     /// plain version mismatches (manual installs, downgrades) just re-stamp silently.
     /// </summary>
-    private async Task ShowWhatsNewAsync()
+    private async Task<bool> ShowWhatsNewAsync()
     {
         try
         {
@@ -143,7 +145,7 @@ public partial class MainWindow : FAAppWindow
             string seen = updates.LastSeenVersion;
             if (!pending && seen == current)
             {
-                return;
+                return false;
             }
 
             updates.PendingChangelog = false;
@@ -151,22 +153,63 @@ public partial class MainWindow : FAAppWindow
             _settingsService.SaveSettings();
             if (!pending || string.IsNullOrWhiteSpace(seen))
             {
-                return;
+                return false;
             }
 
             using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             IReadOnlyList<Changelog.Entry>? releases = await Changelog.GetChangesSinceAsync(seen, updates.NightlyVersion, cts.Token);
             if (releases is null || releases.Count == 0)
             {
-                return;
+                return false;
             }
 
             await App.Services.GetRequiredService<IMessageBoxService>()
                 .ShowChangelogAsync(LocalizationService.GetText("Notification.Changelog.Title"), releases);
+            return true;
         }
         catch (Exception ex)
         {
             _log.Warning("Skipping what's-new popup and continuing startup", ex);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Shows the support dialog automatically when the weekly prompt is enabled
+    /// and at least a week has passed since it was last shown automatically.
+    /// The first launch only stamps the date silently, a what's-new popup this
+    /// launch defers the prompt unstamped to the next launch, and a hidden
+    /// (tray) window defers it unstamped as well.
+    /// </summary>
+    /// <param name="deferred">Whether the what's-new popup already consumed this launch's one automatic popup.</param>
+    private async Task ShowDonatePromptIfDueAsync(bool deferred)
+    {
+        try
+        {
+            UiSettings ui = _settingsService.Settings.Ui;
+            DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+
+            // The tray hide handler runs after this check at startup, so current
+            // visibility alone still reads true on a start-in-tray launch; the
+            // setting predicts the imminent hide.
+            bool trayHidden = ui.StartInTray || !IsVisible;
+            DonatePromptAction action = DonatePromptPolicy.Decide(
+                deferred, ui.WeeklyDonatePrompt, ui.LastDonatePrompt, today, trayHidden);
+            if (action == DonatePromptAction.Defer)
+            {
+                return;
+            }
+
+            ui.LastDonatePrompt = today;
+            _settingsService.SaveSettings();
+            if (action == DonatePromptAction.Show)
+            {
+                await App.Services.GetRequiredService<MainViewModel>().ShowDonateDialogAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            _log.Warning("Skipping weekly support prompt and continuing startup", ex);
         }
     }
 

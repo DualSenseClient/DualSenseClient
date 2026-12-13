@@ -38,7 +38,8 @@ public sealed class EmulationPageViewModelTests
         Directory.CreateDirectory(_tempDir);
         _controllerInfo = new ControllerInfoService(controllersPath: Path.Combine(_tempDir, "Config", "controllers.json"));
         _emulation = new FakeEmulationService();
-        _mainViewModel = new MainViewModel(new FakeScanner(), new FakeTracker(), new FakePopups(), new FakeActivation(), _controllerInfo);
+        _mainViewModel = new MainViewModel(new FakeScanner(), new FakeTracker(), new FakePopups(), new FakeActivation(), _controllerInfo,
+            new SettingsService(settingsPath: Path.Combine(_tempDir, "Config", "config.json")));
         _device = new DualSenseDevice(new StubHidDevice(), new StubHidDeviceInfo($"test-{Guid.NewGuid():N}"));
     }
 

@@ -153,6 +153,13 @@
             </controls:FANavigationView.MenuItems>
 
             <controls:FANavigationView.FooterMenuItems>
+                <!-- Donate: opens the support dialog instead of navigating (see MainView.axaml.cs) -->
+                <controls:FANavigationViewItem Content="{DynamicResource MainWindow.Donate}"
+                                               Tag="Donate">
+                    <controls:FANavigationViewItem.IconSource>
+                        <ic:SymbolIconSource Symbol="Heart" />
+                    </controls:FANavigationViewItem.IconSource>
+                </controls:FANavigationViewItem>
                 <!-- Settings page -->
                 <controls:FANavigationViewItem Content="{DynamicResource MainWindow.Settings}"
                                                Tag="Settings">

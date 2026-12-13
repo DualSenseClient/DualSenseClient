@@ -85,6 +85,8 @@ public partial class MainView : UserControl
 
     /// <summary>
     /// Handles navigation item invocations by delegating to <see cref="NavigationService.Navigate"/>.
+    /// The Donate footer item is an action, not a page: it opens the support
+    /// dialog and selection is restored to the current page afterwards.
     /// </summary>
     /// <param name="sender">The event source.</param>
     /// <param name="e">Event arguments containing the invoked navigation item.</param>
@@ -92,6 +94,20 @@ public partial class MainView : UserControl
     {
         if (e.InvokedItemContainer is FANavigationViewItem selectedItem)
         {
+            if (selectedItem.Tag?.ToString() == "Donate")
+            {
+                try
+                {
+                    await _viewModel.ShowDonateDialogAsync();
+                }
+                finally
+                {
+                    _navigationService.RestoreSelection();
+                }
+
+                return;
+            }
+
             await _navigationService.Navigate(selectedItem, ContentFrame);
         }
     }

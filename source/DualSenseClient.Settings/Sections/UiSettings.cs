@@ -1,4 +1,5 @@
-﻿using System.Text.Json.Serialization;
+﻿using System;
+using System.Text.Json.Serialization;
 using DualSenseClient.Core.Models;
 
 namespace DualSenseClient.Settings.Sections;
@@ -72,6 +73,21 @@ public class UiSettings
     /// </summary>
     [JsonPropertyName("autoRefreshDongleStatus")]
     public bool AutoRefreshDongleStatus { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the support (donate) dialog is shown automatically
+    /// once a week. Defaults to <c>true</c>.
+    /// </summary>
+    [JsonPropertyName("weeklyDonatePrompt")]
+    public bool WeeklyDonatePrompt { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets the calendar day the support dialog was last shown
+    /// automatically, like <see cref="UpdateSettings.LastUpdateCheck"/>.
+    /// <see cref="DateOnly.MinValue"/> means it has never been shown automatically.
+    /// </summary>
+    [JsonPropertyName("lastDonatePrompt")]
+    public DateOnly LastDonatePrompt { get; set; }
 
     /// <summary>
     /// Gets or sets the desktop notification popup settings.

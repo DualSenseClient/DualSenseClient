@@ -4,6 +4,8 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia.Controls;
+using Avalonia.Media;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -17,6 +19,7 @@ using DualSenseClient.Hid;
 using DualSenseClient.Logging;
 using DualSenseClient.Settings;
 using DualSenseClient.Settings.Sections;
+using FluentAvalonia.UI.Controls;
 
 namespace DualSenseClient.GUI.ViewModels;
 
@@ -31,6 +34,16 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// Logger instance.
     /// </summary>
     private static readonly DualSenseClientLogger _log = DualSenseClientLogger.For("MainViewModel");
+
+    /// <summary>
+    /// The maintainer's Ko-fi page, opened from the support dialog.
+    /// </summary>
+    private const string KoFiUrl = "https://ko-fi.com/shazzaam";
+
+    /// <summary>
+    /// The maintainer's GitHub Sponsors page, opened from the support dialog.
+    /// </summary>
+    private const string GitHubSponsorsUrl = "https://github.com/sponsors/shazzaam7";
 
     /// <summary>
     /// Scanner used to discover connected controllers and watch for connection changes.
@@ -57,6 +70,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// and bound profile), used to register controllers and apply their bound profiles.
     /// </summary>
     private readonly ControllerInfoService _controllerService;
+
+    /// <summary>
+    /// Settings service used to persist the weekly donate prompt opt-out.
+    /// </summary>
+    private readonly SettingsService _settingsService;
 
     /// <summary>
     /// Controllers discovered while scanning, shown in the title bar combobox.
@@ -130,15 +148,18 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <param name="popups">Desktop popup service for controller notifications.</param>
     /// <param name="profileActivation">Owns resolving and applying the controller's profile.</param>
     /// <param name="controllerService">Service storing persistent controller info and profile bindings.</param>
+    /// <param name="settingsService">Settings service used to persist the weekly donate prompt opt-out.</param>
     public MainViewModel(IControllerScanner scanner, IControllerTracker tracker, INotificationPopupService popups,
         IProfileActivation profileActivation,
-        ControllerInfoService controllerService)
+        ControllerInfoService controllerService,
+        SettingsService settingsService)
     {
         _scanner = scanner;
         _tracker = tracker;
         _popups = popups;
         _profileActivation = profileActivation;
         _controllerService = controllerService;
+        _settingsService = settingsService;
         _tracker.ActiveControllerChanged += OnActiveControllerChanged;
         _scanner.ControllerConnected += OnControllerConnected;
         _scanner.ControllerDisconnected += OnControllerDisconnected;
@@ -172,6 +193,69 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (SelectedItem?.Device is { } device)
         {
             await DisconnectControllerAsync(device);
+        }
+    }
+
+    /// <summary>
+    /// Shows the support dialog offering Ko-fi and GitHub Sponsors, then
+    /// opens the chosen page in the default browser.
+    /// </summary>
+    [RelayCommand]
+    private Task ShowDonateDialog() => ShowDonateDialogAsync();
+
+    /// <summary>
+    /// Shows the support dialog offering Ko-fi and GitHub Sponsors, then
+    /// opens the chosen page in the default browser. The "Don't show again"
+    /// checkbox reflects the weekly prompt setting: checking it disables the
+    /// weekly automatic prompt, unchecking it re-enables it.
+    /// </summary>
+    public async Task ShowDonateDialogAsync()
+    {
+        bool weeklyDonatePromptEnabled = _settingsService.Settings.Ui.WeeklyDonatePrompt;
+        CheckBox dontShowAgain = new CheckBox
+        {
+            Content = LocalizationService.GetText("MainWindow.Donate.DontShowAgain"),
+            IsChecked = !weeklyDonatePromptEnabled
+        };
+        TextBlock message = new TextBlock
+        {
+            Text = LocalizationService.GetText("MainWindow.Donate.Message"),
+            TextWrapping = TextWrapping.Wrap
+        };
+        FAContentDialog dialog = new FAContentDialog
+        {
+            Title = LocalizationService.GetText("MainWindow.Donate.Title"),
+            Content = new StackPanel
+            {
+                Spacing = 12,
+                Children =
+                {
+                    message,
+                    dontShowAgain
+                }
+            },
+            PrimaryButtonText = LocalizationService.GetText("MainWindow.Donate.KoFi"),
+            SecondaryButtonText = LocalizationService.GetText("MainWindow.Donate.GitHubSponsors"),
+            CloseButtonText = LocalizationService.GetText("MessageBox.Close"),
+            DefaultButton = FAContentDialogButton.Primary
+        };
+
+        FAContentDialogResult result = await dialog.ShowAsync();
+
+        bool newWeeklyDonatePrompt = dontShowAgain.IsChecked != true;
+        if (newWeeklyDonatePrompt != weeklyDonatePromptEnabled)
+        {
+            _settingsService.Settings.Ui.WeeklyDonatePrompt = newWeeklyDonatePrompt;
+            _settingsService.SaveSettings();
+        }
+
+        if (result == FAContentDialogResult.Primary)
+        {
+            NotificationPopupService.OpenUrl(KoFiUrl);
+        }
+        else if (result == FAContentDialogResult.Secondary)
+        {
+            NotificationPopupService.OpenUrl(GitHubSponsorsUrl);
         }
     }
 
