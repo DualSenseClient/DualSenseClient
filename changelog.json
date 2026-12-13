@@ -1,5 +1,12 @@
 [
  {
+  "tag": "v1.0.0-24.881f5d1",
+  "name": "DualSenseClient (v1.0.0-24.881f5d1)",
+  "publishedAt": "2026-12-13T14:33:13Z",
+  "prerelease": true,
+  "body": "### Features\n\n- **gui: Donate navigation item with weekly support prompt** ([881f5d1](https://github.com/DualSenseClient/DualSenseClient/commit/881f5d1a79610040e66eae11420a1dc0cd29b534))"
+ },
+ {
   "tag": "v1.0.0-23.7823add",
   "name": "DualSenseClient (v1.0.0-23.7823add)",
   "publishedAt": "2026-12-04T14:54:10Z",
