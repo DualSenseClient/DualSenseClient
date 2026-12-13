@@ -184,8 +184,14 @@ jobs:
           }
           $tag = "$versionPrefix$($maxN + 1).$shaShort"
 
+          # Write notes to a file: passing them via --notes puts them on the
+          # command line, and Windows refuses to start a process whose
+          # command line exceeds 32767 characters ("The filename or
+          # extension is too long"). A long changelog can exceed that.
+          $notes | Out-File -FilePath .\release-notes.md -Encoding utf8
+
           Write-Host "Creating pre-release $tag ..."
-          gh release create $tag DualSenseClient.zip DualSenseClient-linux.zip .\publish\appimage\DualSenseClient.AppImage .\publish\linux-helper\DualSenseClient-linux-helper.tar.gz DualSenseClient.zip.sha256 DualSenseClient-linux.zip.sha256 DualSenseClient.AppImage.sha256 DualSenseClient-linux-helper.tar.gz.sha256 --prerelease --title "DualSenseClient ($tag)" --notes "$notes" --target $branch
+          gh release create $tag DualSenseClient.zip DualSenseClient-linux.zip .\publish\appimage\DualSenseClient.AppImage .\publish\linux-helper\DualSenseClient-linux-helper.tar.gz DualSenseClient.zip.sha256 DualSenseClient-linux.zip.sha256 DualSenseClient.AppImage.sha256 DualSenseClient-linux-helper.tar.gz.sha256 --prerelease --title "DualSenseClient ($tag)" --notes-file .\release-notes.md --target $branch
 
       - name: Create stable release
         id: create_stable
@@ -200,7 +206,18 @@ jobs:
           $tag = "v$version"
 
           $changelog = $env:CHANGELOG
-          $notesArgs = if ([string]::IsNullOrEmpty($changelog)) { @("--generate-notes") } else { @("--notes", $changelog) }
+          # Use --notes-file rather than --notes: the changelog goes on the
+          # command line with --notes, and Windows refuses to start a
+          # process whose command line exceeds 32767 characters ("The
+          # filename or extension is too long"). The first stable release
+          # changelogs the full history since the initial commit, which
+          # is well over that limit.
+          $notesArgs = if ([string]::IsNullOrEmpty($changelog)) {
+            @("--generate-notes")
+          } else {
+            $changelog | Out-File -FilePath .\release-notes.md -Encoding utf8
+            @("--notes-file", ".\release-notes.md")
+          }
 
           Write-Host "Creating stable draft release..."
           gh release create $tag DualSenseClient.zip DualSenseClient-linux.zip .\publish\appimage\DualSenseClient.AppImage .\publish\linux-helper\DualSenseClient-linux-helper.tar.gz DualSenseClient.zip.sha256 DualSenseClient-linux.zip.sha256 DualSenseClient.AppImage.sha256 DualSenseClient-linux-helper.tar.gz.sha256 --draft @notesArgs --title "DualSenseClient ($tag)" --target $branch
