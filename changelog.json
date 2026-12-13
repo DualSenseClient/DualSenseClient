@@ -1,5 +1,12 @@
 [
  {
+  "tag": "v1.0.0",
+  "name": "Version 1.0.0",
+  "publishedAt": "2026-12-13T15:33:19Z",
+  "prerelease": false,
+  "body": ""
+ },
+ {
   "tag": "v1.0.0-24.161662c",
   "name": "DualSenseClient (v1.0.0-24.161662c)",
   "publishedAt": "2026-12-13T15:30:54Z",
