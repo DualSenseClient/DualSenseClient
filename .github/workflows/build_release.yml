@@ -16,11 +16,6 @@ on:
           - Nightly
           - Stable
           - Both
-      experimental:
-        description: "Build with experimental flag"
-        required: false
-        type: boolean
-        default: false
       skip_translation_progress:
         description: "Skip translation progress chart update"
         required: false
@@ -100,7 +95,6 @@ jobs:
     uses: ./.github/workflows/build_job.yml
     with:
       is_stable: false
-      is_experimental: ${{ inputs.experimental || false }}
 
   build_stable:
     needs: [check_localization, lint, update_translation_progress]

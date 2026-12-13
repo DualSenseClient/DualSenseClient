@@ -808,7 +808,7 @@ public partial class SettingsPageViewModel : ObservableObject
             updates.LastUpdateCheck = DateOnly.FromDateTime(DateTime.Today);
             _settingsService.SaveSettings();
             if (latest is not null
-                && UpdateChecker.IsNewer(latest.Tag, AppInfo.Version, AppInfo.CommitShaShort, IncludeNightlyUpdates))
+                && UpdateChecker.IsNewer(latest.Tag, AppInfo.Version, AppInfo.CommitShaShort, IncludeNightlyUpdates, AppInfo.IsNightlyBuild))
             {
                 SetPendingUpdate(latest);
                 _popups.ShowMessage(

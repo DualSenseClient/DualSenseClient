@@ -156,8 +156,12 @@ public static class UpdateChecker
     /// Whether <paramref name="remoteTag"/> is newer than the running build. Stable compares
     /// versions; nightly compares the tag's trailing commit sha against the build commit.
     /// A build without an embedded commit (dev) is always offered the latest nightly.
+    /// On the stable channel, a nightly build is also offered the stable release of its
+    /// own version: nightly tags (<c>v{Version}-{N}.{sha}</c>) share the stable
+    /// <see cref="Version"/>, so a strict version comparison would never offer it.
     /// </summary>
-    public static bool IsNewer(string remoteTag, Version localVersion, string localShaShort, bool nightly)
+    /// <param name="localIsNightly">Whether the running build is a nightly build.</param>
+    public static bool IsNewer(string remoteTag, Version localVersion, string localShaShort, bool nightly, bool localIsNightly = false)
     {
         if (string.IsNullOrWhiteSpace(remoteTag))
         {
@@ -166,7 +170,13 @@ public static class UpdateChecker
 
         if (!nightly)
         {
-            return Version.TryParse(remoteTag.TrimStart('v'), out Version? remote) && remote > localVersion;
+            if (!Version.TryParse(remoteTag.TrimStart('v', 'V'), out Version? remote) || remote is null)
+            {
+                return false;
+            }
+
+            int comparison = CompareVersions(remote, localVersion);
+            return comparison > 0 || (comparison == 0 && localIsNightly);
         }
 
         if (string.IsNullOrEmpty(localShaShort))
@@ -176,6 +186,30 @@ public static class UpdateChecker
 
         int dot = remoteTag.LastIndexOf('.');
         return dot < 0 || !remoteTag[(dot + 1)..].Equals(localShaShort, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Compares two versions by major/minor/build, ignoring the revision. A parsed
+    /// 3-part tag (<c>1.0.0</c>, revision unspecified) must compare equal to the
+    /// 4-part assembly version (<c>1.0.0.0</c>) of the same release.
+    /// </summary>
+    private static int CompareVersions(Version left, Version right)
+    {
+        int comparison = left.Major.CompareTo(right.Major);
+        if (comparison != 0)
+        {
+            return comparison;
+        }
+
+        comparison = left.Minor.CompareTo(right.Minor);
+        if (comparison != 0)
+        {
+            return comparison;
+        }
+
+        int leftBuild = left.Build < 0 ? 0 : left.Build;
+        int rightBuild = right.Build < 0 ? 0 : right.Build;
+        return leftBuild.CompareTo(rightBuild);
     }
 
     /// <summary>

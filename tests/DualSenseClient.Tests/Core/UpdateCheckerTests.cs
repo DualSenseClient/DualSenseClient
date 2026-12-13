@@ -19,6 +19,32 @@ public class UpdateCheckerTests
     }
 
     [Test]
+    public void IsNewer_StableSameVersion_NightlyBuild_ReturnsTrue() =>
+        // Nightly builds share the stable assembly version (e.g. v1.0.0-24 reports
+        // 1.0.0.0), so the stable release of the same version is newer for them.
+        // The 4-part local version mirrors Assembly.GetName().Version while the
+        // parsed tag is 3-part; the comparison must normalize both.
+        Assert.That(UpdateChecker.IsNewer("v1.0.0", new Version(1, 0, 0, 0), "7823add", false, true), Is.True);
+
+    [Test]
+    public void IsNewer_StableSameVersion_StableBuild_ReturnsFalse()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(UpdateChecker.IsNewer("v1.0.0", new Version(1, 0, 0, 0), "2dfac51", false), Is.False);
+            Assert.That(UpdateChecker.IsNewer("v1.0.0", new Version(1, 0, 0, 0), "2dfac51", false, false), Is.False);
+        });
+    }
+
+    [Test]
+    public void IsNewer_StableNewerVersion_FourPartLocalVersion_ReturnsTrue() =>
+        Assert.That(UpdateChecker.IsNewer("v1.0.1", new Version(1, 0, 0, 0), "abc1234", false), Is.True);
+
+    [Test]
+    public void IsNewer_StableOlderVersion_NightlyBuild_ReturnsFalse() =>
+        Assert.That(UpdateChecker.IsNewer("v0.9.0", new Version(1, 0, 0, 0), "abc1234", false, true), Is.False);
+
+    [Test]
     public void IsNewer_StableBadTag_ReturnsFalse()
     {
         Assert.Multiple(() =>

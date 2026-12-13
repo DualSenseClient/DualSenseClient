@@ -194,7 +194,7 @@ internal class AppSplashScreen : IFAApplicationSplashScreen
             using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             UpdateChecker.ReleaseInfo? latest = await UpdateChecker.GetLatestAsync(updates.NightlyVersion, cts.Token);
             if (latest is null
-                || !UpdateChecker.IsNewer(latest.Tag, AppInfo.Version, AppInfo.CommitShaShort, updates.NightlyVersion))
+                || !UpdateChecker.IsNewer(latest.Tag, AppInfo.Version, AppInfo.CommitShaShort, updates.NightlyVersion, AppInfo.IsNightlyBuild))
             {
                 return;
             }

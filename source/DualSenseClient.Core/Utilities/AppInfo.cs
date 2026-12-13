@@ -37,6 +37,25 @@ public static class AppInfo
     public static string CommitSha { get; } = ReadCommitSha();
 
     /// <summary>
+    /// Gets whether this is a nightly (pre-release) build, from the
+    /// <c>NIGHTLY_BUILD</c> compilation symbol set when building with
+    /// <c>NightlyBuild=true</c> (see <c>Directory.Build.props</c> and the release
+    /// workflows). Nightly builds share the stable <see cref="Version"/>, so this
+    /// is the only marker that distinguishes them from the stable release.
+    /// </summary>
+    public static bool IsNightlyBuild
+    {
+        get
+        {
+#if NIGHTLY_BUILD
+            return true;
+#else
+            return false;
+#endif
+        }
+    }
+
+    /// <summary>
     /// Gets the shortened (7-character) git commit SHA of the build, or empty when unavailable.
     /// </summary>
     public static string CommitShaShort { get; } =

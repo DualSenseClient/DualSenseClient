@@ -4,6 +4,12 @@ permissions:
 
 on:
   workflow_dispatch:
+  # Stable releases are created as drafts (see create_release.yml) and only
+  # become visible when published by hand, after the dispatch from
+  # create_release.yml has already run. Rebuild on publish so the stable
+  # entry (and the first non-prerelease the updater looks for) is not missing.
+  release:
+    types: [published]
 
 # Releases published close together each rebuild the full file; last write wins.
 concurrency:
