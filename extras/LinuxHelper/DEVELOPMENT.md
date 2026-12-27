@@ -32,7 +32,7 @@ assets, and scripts in the same directory.
 - The `acl` package (`getfacl`/`setfacl`) for the root integration test.
 - `sudo`/root for installation and the root integration test.
 - A connected DualSense controller for the integration test.
-- .NET 10 SDK only if you also want to build or publish the GUI.
+- .NET 11 SDK only if you also want to build or publish the GUI.
 
 Close the DualSense Client app and Steam before running tests that touch a real
 controller. They can hold the hidraw handles and distort the result.

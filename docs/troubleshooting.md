@@ -74,7 +74,7 @@ labels it **Dongle** while keeping the transport USB.
 
 If Windows reports a missing `dotnet` runtime when launching:
 
-- Install the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
+- Install the [.NET 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/11.0)
 - Make sure you installed the **Desktop** runtime (not just the base runtime), since the app has a graphical interface
 
 ### Linux Audio Forwarding Does Not Start

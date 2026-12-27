@@ -37,7 +37,7 @@ No driver is required just to connect a controller over USB or Bluetooth — HID
 
 ### Why does Windows need the .NET runtime?
 
-The Windows build is framework-dependent to keep downloads small. Install the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0). The Linux build is self-contained and needs nothing extra.
+The Windows build is framework-dependent to keep downloads small. Install the [.NET 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/11.0). The Linux build is self-contained and needs nothing extra.
 
 ### Does the app need administrator/root privileges?
 

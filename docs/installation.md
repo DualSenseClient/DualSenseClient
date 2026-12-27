@@ -5,7 +5,7 @@
 === "Windows"
 
     - Windows 10 or later
-    - [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) — the Windows build is framework-dependent
+    - [.NET 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/11.0) — the Windows build is framework-dependent
 
 === "Linux"
 

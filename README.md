@@ -30,7 +30,7 @@ DualSense Client
 
 ## Overview
 
-**DualSense Client** is an open-source management tool for the **PlayStation 5 DualSense Controller** on Windows and Linux. It provides lightbar and LED control, profile management, real-time input monitoring, rumble and adaptive trigger output, and audio playback to the controller's speaker and haptics. It can also create virtual controllers (Xbox 360, DualShock 4, or DualSense) through its built-in emulation engine on Windows and Linux, and hide physical controllers from other applications via HidHide on Windows or the Linux helper on Linux. Built with .NET 10 and Avalonia, it connects over USB, Bluetooth, or a DS5Dongle USB bridge through HIDAPI with no drivers required.
+**DualSense Client** is an open-source management tool for the **PlayStation 5 DualSense Controller** on Windows and Linux. It provides lightbar and LED control, profile management, real-time input monitoring, rumble and adaptive trigger output, and audio playback to the controller's speaker and haptics. It can also create virtual controllers (Xbox 360, DualShock 4, or DualSense) through its built-in emulation engine on Windows and Linux, and hide physical controllers from other applications via HidHide on Windows or the Linux helper on Linux. Built with .NET 11 and Avalonia, it connects over USB, Bluetooth, or a DS5Dongle USB bridge through HIDAPI with no drivers required.
 
 ## Supported Controllers
 
@@ -129,7 +129,7 @@ See the [DS5Dongle Bridge guide](https://dualsenseclient.github.io/DualSenseClie
 
 ### Prerequisites
 
-- **Windows 10 or later** with the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) installed (the Windows build is framework-dependent)
+- **Windows 10 or later** with the [.NET 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/11.0) installed (the Windows build is framework-dependent)
 - **Linux** — no .NET installation required (self-contained build)
 - **PipeWire** (Linux audio forwarding) — required for the system-output and specific-application sources; install the standard PipeWire packages so `pw-record`, `pw-dump`, and `pw-link` are on `PATH`
 - **PlayStation 5 DualSense controller** (wired USB, Bluetooth, or DS5Dongle USB bridge)
@@ -182,7 +182,7 @@ dotnet build
 dotnet test
 ```
 
-Requires the .NET 10 SDK. Releases are produced automatically by CI for Windows (zip) and Linux (zip and AppImage).
+Requires the .NET 11 SDK. Releases are produced automatically by CI for Windows (zip) and Linux (zip and AppImage).
 
 ## Troubleshooting
 
@@ -190,7 +190,7 @@ Requires the .NET 10 SDK. Releases are produced automatically by CI for Windows 
 - **Controller not detected on Linux**: Check that the udev rule is installed (see the [hidapi udev rules](https://github.com/libusb/hidapi/blob/master/udev/69-hid.rules) reference above), or run the application with elevated privileges
 - **Bluetooth connection issues**: Restart the Bluetooth service or pair the controller again through your system settings
 - **DS5Dongle issues**: Pair the controller to the bridge, update the bridge firmware from the [official DS5Dongle releases](https://github.com/awalol/DS5Dongle/releases) or **Settings → DS5Dongle → Firmware update**, and use **Reconnect USB** after USB-descriptor changes. If the link signal stays at `0`, turn the controller on and enable **Auto-refresh status** on Device Info. See the [DS5Dongle Bridge guide](https://dualsenseclient.github.io/DualSenseClient/guides/dongle/)
-- **Missing .NET runtime on Windows**: Install the required .NET 10 Desktop Runtime from Microsoft's website
+- **Missing .NET runtime on Windows**: Install the required .NET 11 Desktop Runtime from Microsoft's website
 - **Virtual controller does not appear**: Install the USB/IP backend (Windows: [usbip-win2](https://github.com/vadimgrn/usbip-win2); Linux: the Linux helper and the `usbip` package) and restart the app
 - **A game receives double input**: Install the HidHide driver (Windows) or the Linux helper (Linux) and enable the hide toggle for the physical controller on its Device Info page
 

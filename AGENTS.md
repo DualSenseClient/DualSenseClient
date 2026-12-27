@@ -6,7 +6,7 @@ Guidance for AI coding agents working in this repository.
 
 DualSense Client is an unofficial open-source management tool for the PlayStation 5 DualSense controller on Windows and Linux. It controls lighting, player/mic LEDs, profiles, rumble, adaptive triggers, and audio playback to the controller's speaker, headset jack, and haptics. It also provides virtual controller emulation (DualSense, DualShock 4, Xbox 360) on Windows and Linux, and controller hiding through HidHide on Windows or the Linux helper.
 
-- **Stack:** C# / .NET 10, Avalonia 12, FluentAvalonia, CommunityToolkit.Mvvm, Microsoft.Extensions.DependencyInjection
+- **Stack:** C# / .NET 11, Avalonia 12, FluentAvalonia, CommunityToolkit.Mvvm, Microsoft.Extensions.DependencyInjection
 - **Testing:** NUnit 5 with NUnit3TestAdapter
 - **License:** GPL-3.0
 - **Docs:** Zensical site built from `docs/`, deployed to GitHub Pages
@@ -18,7 +18,7 @@ DualSense Client is an unofficial open-source management tool for the PlayStatio
 Do not apply patterns from other C# desktop projects:
 
 - This is **Avalonia 12**, not WPF, UWP, WinUI, or WinForms.
-- This is **.NET 10**. Do not downgrade target frameworks or use .NET Framework APIs.
+- This is **.NET 11**. Do not downgrade target frameworks or use .NET Framework APIs.
 - Controller I/O uses **HIDAPI**; emulation uses the built-in **USB/IP** engine, not ViGEmBus or host input APIs such as XInput or DirectInput.
 - Tests use **NUnit 5** and `Assert.That(...)`, not xUnit, MSTest, or FluentAssertions.
 - Settings are **lenient JSON with backup recovery**. Do not replace the loader with strict deserialization that rejects partially valid files.
@@ -37,7 +37,7 @@ These rules override convenience and speed. If a request conflicts with them, sa
 
 ## Prerequisites and Setup
 
-- .NET 10 SDK (`net10.0`; nullable reference types are enabled)
+- .NET 11 SDK (`net11.0`; nullable reference types are enabled)
 - Python 3 for the scripts in `scripts/`
 - On Windows, fetch the embedded HIDAPI native library once after cloning:
 
