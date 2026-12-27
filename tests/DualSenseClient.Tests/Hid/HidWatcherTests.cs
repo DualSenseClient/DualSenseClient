@@ -54,7 +54,7 @@ public sealed class HidWatcherTests
 
         enumerator.StartWatching(SonyIds, 50);
         hid.Add("usb-1", 0x054C, 0x0CE6, ConnectionType.Usb);
-        Thread.Sleep(700);
+        Assert.That(SpinWait.SpinUntil(() => hid.Calls > 0, WaitLimit), Is.True, "the watcher never polled HID devices");
 
         // A null vendor means hid_enumerate(0, 0), which opens every HID device in the system.
         Assert.That(hid.Queries, Is.Not.Empty);
@@ -106,7 +106,7 @@ public sealed class HidWatcherTests
         using HidDeviceEnumerator enumerator = new HidDeviceEnumerator(hid.Enumerate);
 
         enumerator.StartWatching(SonyIds, 20);
-        Thread.Sleep(150);
+        Assert.That(SpinWait.SpinUntil(() => hid.Calls > 0, WaitLimit), Is.True, "the watcher never started scanning");
         enumerator.StopWatching();
         int callsAtStop = hid.Calls;
         Thread.Sleep(200);
@@ -114,8 +114,7 @@ public sealed class HidWatcherTests
         Assert.That(hid.Calls, Is.EqualTo(callsAtStop), "kept scanning after StopWatching returned");
 
         enumerator.StartWatching(SonyIds, 20);
-        Thread.Sleep(150);
-        Assert.That(hid.Calls, Is.GreaterThan(callsAtStop), "did not resume after restart");
+        Assert.That(SpinWait.SpinUntil(() => hid.Calls > callsAtStop, WaitLimit), Is.True, "did not resume after restart");
     }
 
     [Test]

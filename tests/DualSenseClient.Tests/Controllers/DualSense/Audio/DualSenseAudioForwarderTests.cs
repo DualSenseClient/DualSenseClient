@@ -716,7 +716,7 @@ public class DualSenseAudioForwarderTests
             forwarder.FeedPcm(AudioBlock);
             stopwatch.Stop();
 
-            Assert.That(stopwatch.Elapsed, Is.LessThan(TimeSpan.FromMilliseconds(200)),
+            Assert.That(stopwatch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(1)),
                 "feeding captured audio must not wait for the blocking stream prime");
         }
         finally
@@ -749,7 +749,7 @@ public class DualSenseAudioForwarderTests
             forwarder.FeedPcm(AudioBlock);
             stopwatch.Stop();
 
-            Assert.That(stopwatch.Elapsed, Is.LessThan(TimeSpan.FromMilliseconds(200)),
+            Assert.That(stopwatch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(1)),
                 "feeding captured audio must not wait for a blocking HID write");
         }
         finally

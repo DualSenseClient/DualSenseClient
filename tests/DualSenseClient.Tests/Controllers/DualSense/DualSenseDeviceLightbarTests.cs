@@ -312,9 +312,9 @@ public class DualSenseDeviceLightbarTests
 
         device.ApplyProfile(profile);
         hid.Clear();
-        Thread.Sleep(150);
 
-        Assert.That(Snapshot(hid), Is.Not.Empty);
+        byte[]? write = FindWrite(hid, _ => true);
+        Assert.That(write, Is.Not.Null, "an overriding animated profile must keep sending frames despite passthrough");
     }
 
     [Test]

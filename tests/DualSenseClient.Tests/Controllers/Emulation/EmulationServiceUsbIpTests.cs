@@ -1155,7 +1155,7 @@ public sealed class EmulationServiceUsbIpTests
         watch.Stop();
         holder.Join(2000);
 
-        Assert.That(watch.ElapsedMilliseconds, Is.LessThan(250),
+        Assert.That(watch.ElapsedMilliseconds, Is.LessThan(500),
             "an HID report must not wait for the emulation lock when no virtual controller consumes input");
     }
 

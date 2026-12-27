@@ -1161,7 +1161,7 @@ public class SpecialActionEngineTests
     {
         (DualSenseDevice device, _, SpecialActionEngine engine) = CreateWired();
         SpecialAction action = CreateAction(ButtonType.L1, ButtonType.R1);
-        action.HoldTimeMs = 200;
+        action.HoldTimeMs = 500;
         engine.UpdateActions([action]);
         int executions = 0;
         engine.ActionExecuted += (_, _) => executions++;
@@ -1171,7 +1171,7 @@ public class SpecialActionEngineTests
         Thread.Sleep(50);
         FeedReport(device, CreateReport(ButtonType.L1));
         FeedReport(device, CreateReport());
-        Thread.Sleep(400);
+        Thread.Sleep(600);
         Assert.That(executions, Is.EqualTo(0));
 
         // A fresh exact hold runs the full duration again.
@@ -1187,7 +1187,7 @@ public class SpecialActionEngineTests
     {
         (DualSenseDevice device, _, SpecialActionEngine engine) = CreateWired();
         SpecialAction action = CreateAction(ButtonType.L1, ButtonType.R1);
-        action.HoldTimeMs = 200;
+        action.HoldTimeMs = 500;
         engine.UpdateActions([action]);
         int executions = 0;
         engine.ActionExecuted += (_, _) => executions++;
@@ -1196,12 +1196,12 @@ public class SpecialActionEngineTests
         FeedReport(device, CreateReport(ButtonType.L1, ButtonType.R1));
         Thread.Sleep(100);
         FeedReport(device, CreateReport(ButtonType.L1, ButtonType.R1, ButtonType.Triangle));
-        Thread.Sleep(400);
+        Thread.Sleep(600);
         Assert.That(executions, Is.EqualTo(0));
 
         // Releasing the extra button restarts the hold from scratch.
         FeedReport(device, CreateReport(ButtonType.L1, ButtonType.R1));
-        Thread.Sleep(150);
+        Thread.Sleep(200);
         Assert.That(executions, Is.EqualTo(0));
         Assert.That(WaitUntil(() => executions == 1), Is.True, "Action did not fire after the restarted hold");
 
@@ -2438,7 +2438,7 @@ public class SpecialActionEngineTests
     {
         (DualSenseDevice device, _, SpecialActionEngine engine) = CreateWired();
         SpecialAction action = CreateGestureAction(TouchpadGestures.SwipeRight);
-        action.HoldTimeMs = 200;
+        action.HoldTimeMs = 500;
         engine.UpdateActions([action]);
         int executions = 0;
         engine.ActionExecuted += (_, _) => executions++;
@@ -2446,7 +2446,7 @@ public class SpecialActionEngineTests
         SwipeRight(device);
         Thread.Sleep(50);
         LiftFinger(device);
-        Thread.Sleep(400);
+        Thread.Sleep(600);
 
         Assert.That(executions, Is.EqualTo(0));
 
