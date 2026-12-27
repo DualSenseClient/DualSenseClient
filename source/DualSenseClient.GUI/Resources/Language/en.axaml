@@ -175,6 +175,63 @@
     <sys:String x:Key="DeviceInfoPage.NoDevice.Title">No controller selected</sys:String>
     <!-- Pairing -->
     <sys:String x:Key="DeviceInfoPage.Pairing.ClientMac">Controller MAC</sys:String>
+    <!-- Stats -->
+    <sys:String x:Key="DeviceInfoPage.Stats.Description">Lifetime counters stored in the controller; updated between sessions</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Diagnostics.AuthChallengeCount">Auth Challenge Count</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Diagnostics.AuthFailCount">Auth Fail Count</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Diagnostics.AuthSuccessCount">Auth Success Count</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Diagnostics.BatteryChargePmicErrors">Battery Charge PMIC Errors</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Diagnostics.BatteryChargeTemperatureErrors">Battery Charge Temperature Errors</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Diagnostics.BatteryChargeVoltageErrors">Battery Charge Voltage Errors</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Diagnostics.SubCpuStartupErrors">Sub-CPU Startup Errors</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Diagnostics.Title">Diagnostics</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.DurationFormat.Days">{0}d {1}h {2}m {3}s</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.DurationFormat.Hours">{0}h {1}m {2}s</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.DurationFormat.Minutes">{0}m {1}s</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.DurationFormat.Seconds">{0}s</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Loading">Reading usage statistics...</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Press.L2Full">L2 (Full)</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Press.L2Middle">L2 (Middle)</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Press.L2Short">L2 (Short)</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Press.R2Full">R2 (Full)</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Press.R2Middle">R2 (Middle)</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Press.R2Short">R2 (Short)</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Press.TouchpadClicks">Touchpad Clicks</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Press.TouchpadTouches">Touchpad Touches</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Presses.Title">Button and Touchpad Presses</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Refresh">Re-read usage statistics</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Sticks.LeftRange">Left Stick Range (X / Y)</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Sticks.LeftRoundTrips">Left Stick Round Trips (X / Y)</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Sticks.ModuleHistoryPresses">Stick Module History {0} Presses (Stick / Fn)</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Sticks.ModuleHistoryRange">Stick Module History {0} Range (X / Y)</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Sticks.ModuleHistoryRoundTrips">Stick Module History {0} Round Trips (X / Y)</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Sticks.ModuleHistorySerial">Stick Module History {0} Serial</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Sticks.RightRange">Right Stick Range (X / Y)</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Sticks.RightRoundTrips">Right Stick Round Trips (X / Y)</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Sticks.Title">Sticks</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Title">Usage Statistics</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Unavailable.FirmwareVersion">Usage statistics are not available on this firmware. Update version {0} or newer is required (controller reports {1}).</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Unavailable.ReadFailed">Could not read usage statistics from the controller.</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Usage.AdaptiveTriggerActiveTime">Adaptive Trigger Active Time (L / R)</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Usage.BatteryChargeCount">Battery Charge Count</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Usage.BluetoothConnections">Bluetooth Connections</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Usage.BluetoothConnectTimeouts">Bluetooth Connect Timeouts</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Usage.ChargerConnectCount">Charger Connect Count</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Usage.FullChargeCount">Full Charge Count</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Usage.HapticsActiveTime">Haptics Active Time</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Usage.HeadphoneDetectCount">Headphone Detect Count</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Usage.HeadsetDetectCount">Headset Detect Count</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Usage.TelemetryRecordCount">Telemetry Record Count</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Usage.Title">Usage</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Usage.TotalActiveTime">Total Active Time</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Usage.TotalChargingTime">Total Charging Time</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Usage.UsbCdpDetectCount">USB CDP Detect Count</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Usage.UsbConnections">USB Connections</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Usage.UsbDcpDetectCount">USB DCP Detect Count</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Usage.UsbSdpDetectCount">USB SDP Detect Count</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Usage.UsbTypeC15ADetectCount">USB Type-C 1.5A Detect Count</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Usage.UsbTypeC30ADetectCount">USB Type-C 3.0A Detect Count</sys:String>
+    <sys:String x:Key="DeviceInfoPage.Stats.Usage.UsbUnknownDetectCount">USB Unknown Detect Count</sys:String>
 
     <!-- CustomizationPage -->
     <!-- AssignedProfile -->

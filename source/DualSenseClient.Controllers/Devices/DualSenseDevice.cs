@@ -631,6 +631,18 @@ public class DualSenseDevice : ControllerDevice, ILightSink, IControllerAudioSin
     public PairingInfo? PairingInfo { get; private set; }
 
     /// <summary>
+    /// Reads the controller's lifetime usage statistics from the firmware telemetry block
+    /// (test device 0x70, action 1). The counters are cumulative NVRAM values that the
+    /// firmware does not update while the controller is in use.
+    /// </summary>
+    /// <returns>The read result, including the reason when the statistics are unavailable.</returns>
+    public UsageStatisticsReadResult ReadUsageStatistics()
+    {
+        ushort? updateVersion = FirmwareInfo is { IsValid: true } firmware ? firmware.UpdateVersionValue : null;
+        return FeatureReader.ReadUsageStatistics(this, IsEdge, updateVersion);
+    }
+
+    /// <summary>
     /// The normalized identity used to key settings and Auto-profile rules.
     /// </summary>
     public ControllerKey Key

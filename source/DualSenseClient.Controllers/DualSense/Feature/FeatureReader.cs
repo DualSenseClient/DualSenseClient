@@ -17,6 +17,18 @@ public static class FeatureReader
     private static readonly DualSenseClientLogger _log = DualSenseClientLogger.For("FeatureReader");
 
     /// <summary>
+    /// Minimum firmware update version that serves the usage statistics telemetry block
+    /// on a standard DualSense.
+    /// </summary>
+    private const ushort DualSenseTelemetryMinUpdateVersion = 0x0453;
+
+    /// <summary>
+    /// Minimum firmware update version that serves the usage statistics telemetry block
+    /// on a DualSense Edge.
+    /// </summary>
+    private const ushort EdgeTelemetryMinUpdateVersion = 0x0177;
+
+    /// <summary>
     /// Reads the motion-sensor calibration feature report (0x05).
     /// The controller requires this read before it starts sending full Bluetooth
     /// <c>0x31</c> input reports, so it is issued during connection setup.
@@ -126,6 +138,78 @@ public static class FeatureReader
         {
             _log.Error($"GetFeatureReport(0x20) failed for {GetProductNameForLog(device)}", ex);
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Reads the controller's lifetime usage statistics from the firmware telemetry block
+    /// (test device 0x70, action 1). The firmware serves this block only from update
+    /// version 0x0453 on a DualSense and 0x0177 on a DualSense Edge.
+    /// </summary>
+    /// <param name="device">The controller device to read from.</param>
+    /// <param name="isEdge">Whether the controller is a DualSense Edge.</param>
+    /// <param name="updateVersion">The controller's firmware update version (0x20 report bytes 44-45), or <c>null</c> when the firmware info report could not be read.</param>
+    /// <returns>The read result, including the reason when the statistics are unavailable.</returns>
+    public static UsageStatisticsReadResult ReadUsageStatistics(IControllerDevice device, bool isEdge, ushort? updateVersion)
+    {
+        ushort minimumVersion = isEdge ? EdgeTelemetryMinUpdateVersion : DualSenseTelemetryMinUpdateVersion;
+        if (updateVersion is null)
+        {
+            _log.Warning($"Usage statistics unavailable for {GetProductNameForLog(device)}: firmware info report could not be read");
+            return new UsageStatisticsReadResult(
+                UsageStatisticsReadStatus.ReadFailed,
+                null,
+                minimumVersion,
+                (ushort)0);
+        }
+
+        if (updateVersion.Value < minimumVersion)
+        {
+            _log.Debug(
+                $"Usage statistics need update version 0x{minimumVersion:X4} or newer; {GetProductNameForLog(device)} reports 0x{updateVersion.Value:X4}");
+            return new UsageStatisticsReadResult(
+                UsageStatisticsReadStatus.UnsupportedFirmware,
+                null,
+                minimumVersion,
+                updateVersion.Value);
+        }
+
+        try
+        {
+            UsageStatistics? statistics = UsageStatisticsReader.Read(device, isEdge);
+            if (statistics is null)
+            {
+                _log.Warning($"Usage statistics read from {GetProductNameForLog(device)} returned no complete telemetry block");
+                return new UsageStatisticsReadResult(
+                    UsageStatisticsReadStatus.ReadFailed,
+                    null,
+                    minimumVersion,
+                    updateVersion.Value);
+            }
+
+            return new UsageStatisticsReadResult(
+                UsageStatisticsReadStatus.Available,
+                statistics.Value,
+                minimumVersion,
+                updateVersion.Value);
+        }
+        catch (HidException ex)
+        {
+            _log.Error($"Failed to read usage statistics from {GetProductNameForLog(device)}", ex);
+            return new UsageStatisticsReadResult(
+                UsageStatisticsReadStatus.ReadFailed,
+                null,
+                minimumVersion,
+                updateVersion.Value);
+        }
+        catch (ObjectDisposedException ex)
+        {
+            _log.Error($"Failed to read usage statistics from {GetProductNameForLog(device)}", ex);
+            return new UsageStatisticsReadResult(
+                UsageStatisticsReadStatus.ReadFailed,
+                null,
+                minimumVersion,
+                updateVersion.Value);
         }
     }
 

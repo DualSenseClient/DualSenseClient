@@ -80,6 +80,23 @@ public sealed partial class ControllerItem : ObservableObject
     public PairingInfo? PairingInfo { get; set; }
 
     /// <summary>
+    /// Result of reading the controller's lifetime usage statistics, or <c>null</c>
+    /// before the read has completed.
+    /// </summary>
+    public UsageStatisticsReadResult? UsageStatisticsResult { get; set; }
+
+    /// <summary>
+    /// Whether the usage statistics read has completed for this connection, so the
+    /// Device Info page does not keep re-reading the controller.
+    /// </summary>
+    public bool UsageStatisticsLoaded { get; set; }
+
+    /// <summary>
+    /// Whether a usage statistics read is currently in progress.
+    /// </summary>
+    public bool UsageStatisticsLoading { get; set; }
+
+    /// <summary>
     /// Bridge status read from a DS5Dongle, or <c>null</c> for other connections.
     /// </summary>
     public DongleStatus? DongleStatus

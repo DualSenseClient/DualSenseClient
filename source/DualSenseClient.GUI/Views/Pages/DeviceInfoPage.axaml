@@ -443,6 +443,122 @@
                 </ui:FASettingsExpanderItem>
             </ui:FASettingsExpander>
 
+            <!-- Usage statistics -->
+            <ui:FASettingsExpander IconSource="{icm:SymbolIconSource Symbol=Gauge}"
+                                   IsExpanded="False"
+                                   IsVisible="{Binding IsUsageStatisticsVisible}">
+                <ui:FASettingsExpander.Header>
+                    <Panel HorizontalAlignment="Stretch">
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{DynamicResource DeviceInfoPage.Stats.Title}" />
+                            <TextBlock Text="{DynamicResource DeviceInfoPage.Stats.Description}"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                        <Button Command="{Binding RefreshUsageStatisticsCommand}"
+                                ToolTip.Tip="{DynamicResource DeviceInfoPage.Stats.Refresh}"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Padding="6,4">
+                            <ic:FluentIcon Icon="ArrowSync"
+                                           IconVariant="Regular"
+                                           IconSize="Size16" />
+                        </Button>
+                    </Panel>
+                </ui:FASettingsExpander.Header>
+
+                <StackPanel Spacing="4">
+                    <StackPanel Spacing="4"
+                                IsVisible="{Binding CurrentDevice.HasUsageStatistics}">
+                        <TextBlock Text="{DynamicResource DeviceInfoPage.Stats.Usage.Title}"
+                                   FontWeight="SemiBold"
+                                   Margin="0,4,0,0" />
+                        <ItemsControl ItemsSource="{Binding CurrentDevice.UsageRows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="items:DeviceInfoStatRow">
+                                    <ui:FASettingsExpanderItem Content="{Binding Label}">
+                                        <ui:FASettingsExpanderItem.Footer>
+                                            <TextBlock Text="{Binding Value}"
+                                                       FontWeight="SemiBold"
+                                                       VerticalAlignment="Center" />
+                                        </ui:FASettingsExpanderItem.Footer>
+                                    </ui:FASettingsExpanderItem>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="{DynamicResource DeviceInfoPage.Stats.Sticks.Title}"
+                                   FontWeight="SemiBold"
+                                   Margin="0,8,0,0" />
+                        <ItemsControl ItemsSource="{Binding CurrentDevice.StickRows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="items:DeviceInfoStatRow">
+                                    <ui:FASettingsExpanderItem Content="{Binding Label}">
+                                        <ui:FASettingsExpanderItem.Footer>
+                                            <TextBlock Text="{Binding Value}"
+                                                       FontWeight="SemiBold"
+                                                       VerticalAlignment="Center" />
+                                        </ui:FASettingsExpanderItem.Footer>
+                                    </ui:FASettingsExpanderItem>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="{DynamicResource DeviceInfoPage.Stats.Presses.Title}"
+                                   FontWeight="SemiBold"
+                                   Margin="0,8,0,0" />
+                        <ItemsControl ItemsSource="{Binding CurrentDevice.PressRows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="items:DeviceInfoPressStatRow">
+                                    <ui:FASettingsExpanderItem Content="{Binding Label}">
+                                        <ui:FASettingsExpanderItem.Footer>
+                                            <StackPanel Orientation="Horizontal"
+                                                        Spacing="12">
+                                                <ProgressBar Minimum="0"
+                                                             Maximum="100"
+                                                             Value="{Binding BarPercent}"
+                                                             Width="120"
+                                                             Height="6"
+                                                             MinHeight="6"
+                                                             VerticalAlignment="Center"
+                                                             IsHitTestVisible="False" />
+                                                <TextBlock Text="{Binding Value}"
+                                                           Width="88"
+                                                           VerticalAlignment="Center"
+                                                           FontWeight="SemiBold"
+                                                           TextAlignment="Right" />
+                                            </StackPanel>
+                                        </ui:FASettingsExpanderItem.Footer>
+                                    </ui:FASettingsExpanderItem>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="{DynamicResource DeviceInfoPage.Stats.Diagnostics.Title}"
+                                   FontWeight="SemiBold"
+                                   Margin="0,8,0,0" />
+                        <ItemsControl ItemsSource="{Binding CurrentDevice.DiagnosticRows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="items:DeviceInfoStatRow">
+                                    <ui:FASettingsExpanderItem Content="{Binding Label}">
+                                        <ui:FASettingsExpanderItem.Footer>
+                                            <TextBlock Text="{Binding Value}"
+                                                       FontWeight="SemiBold"
+                                                       VerticalAlignment="Center" />
+                                        </ui:FASettingsExpanderItem.Footer>
+                                    </ui:FASettingsExpanderItem>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                    <TextBlock Text="{Binding CurrentDevice.UsageStatisticsMessage}"
+                               IsVisible="{Binding !CurrentDevice.HasUsageStatistics}"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                               TextWrapping="Wrap"
+                               Margin="0,4,0,4" />
+                </StackPanel>
+            </ui:FASettingsExpander>
+
             <!-- Dongle bridge status -->
             <ui:FASettingsExpander IconSource="{icm:SymbolIconSource Symbol=Bluetooth}"
                                    IsExpanded="False"

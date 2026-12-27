@@ -316,6 +316,18 @@ public partial class DeviceInfoPageViewModel : ObservableObject
     }
 
     /// <summary>
+    /// Whether the selected device is a DualSense whose usage statistics section should
+    /// be shown (including when its statistics are unavailable).
+    /// </summary>
+    public bool IsUsageStatisticsVisible
+    {
+        get
+        {
+            return CurrentDevice?.IsUsageStatisticsVisible == true;
+        }
+    }
+
+    /// <summary>
     /// Whether the bridge status refreshes automatically while the page is visible.
     /// Persisted in the UI settings and off by default.
     /// </summary>
@@ -636,6 +648,7 @@ public partial class DeviceInfoPageViewModel : ObservableObject
         if (active)
         {
             ScheduleInitialDongleStatusRefresh();
+            EnsureUsageStatisticsLoaded();
         }
         else
         {
@@ -643,6 +656,85 @@ public partial class DeviceInfoPageViewModel : ObservableObject
         }
 
         UpdateDongleRefreshTimer();
+    }
+
+    /// <summary>
+    /// Starts reading the selected controller's usage statistics when the Device Info
+    /// page is visible and they have not been read yet for this connection.
+    /// </summary>
+    private void EnsureUsageStatisticsLoaded()
+    {
+        if (!_pageActive)
+        {
+            return;
+        }
+
+        ControllerItem? selected = _mainViewModel.SelectedItem;
+        if (selected is null || selected.UsageStatisticsLoaded || selected.UsageStatisticsLoading)
+        {
+            return;
+        }
+
+        _ = LoadUsageStatisticsAsync(selected);
+    }
+
+    /// <summary>
+    /// Re-reads the selected controller's usage statistics on demand.
+    /// </summary>
+    [RelayCommand]
+    private void RefreshUsageStatistics()
+    {
+        ControllerItem? selected = _mainViewModel.SelectedItem;
+        if (selected is null || selected.Device is not DualSenseDevice)
+        {
+            return;
+        }
+
+        _ = LoadUsageStatisticsAsync(selected);
+    }
+
+    /// <summary>
+    /// Reads the controller's usage statistics on a background thread and refreshes the
+    /// displayed rows when the read completes.
+    /// </summary>
+    /// <param name="item">The controller item whose statistics to read.</param>
+    private async Task LoadUsageStatisticsAsync(ControllerItem item)
+    {
+        if (item.Device is not DualSenseDevice device || item.UsageStatisticsLoading)
+        {
+            return;
+        }
+
+        item.UsageStatisticsLoading = true;
+        try
+        {
+            UsageStatisticsReadResult result = await Task.Run(device.ReadUsageStatistics);
+            item.UsageStatisticsResult = result;
+            item.UsageStatisticsLoaded = true;
+            if (!result.IsAvailable)
+            {
+                _log.Debug($"Usage statistics are unavailable for {item.DisplayName}: {result.Status}");
+            }
+        }
+        catch (Exception ex)
+        {
+            _log.Warning($"Failed to load usage statistics for {item.DisplayName}", ex);
+            item.UsageStatisticsResult = new UsageStatisticsReadResult(
+                UsageStatisticsReadStatus.ReadFailed,
+                null,
+                0,
+                0);
+            item.UsageStatisticsLoaded = true;
+        }
+        finally
+        {
+            item.UsageStatisticsLoading = false;
+        }
+
+        if (ReferenceEquals(CurrentDevice?.Controller, item))
+        {
+            CurrentDevice?.NotifyUsageStatisticsChanged();
+        }
     }
 
     /// <summary>
@@ -829,6 +921,7 @@ public partial class DeviceInfoPageViewModel : ObservableObject
         OnPropertyChanged(nameof(Lights));
         OnPropertyChanged(nameof(HasDevice));
         OnPropertyChanged(nameof(IsDongle));
+        OnPropertyChanged(nameof(IsUsageStatisticsVisible));
         UpdateDongleRefreshTimer();
         ScheduleInitialDongleStatusRefresh();
         OnPropertyChanged(nameof(ControllerName));
@@ -844,5 +937,6 @@ public partial class DeviceInfoPageViewModel : ObservableObject
         OnPropertyChanged(nameof(HidingDescription));
         OnPropertyChanged(nameof(IsHidingVisible));
         OnPropertyChanged(nameof(IsHidingRowVisible));
+        EnsureUsageStatisticsLoaded();
     }
 }
