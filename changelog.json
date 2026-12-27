@@ -1,10 +1,10 @@
 [
  {
-  "tag": "v1.0.0-25.9f00aa6",
-  "name": "DualSenseClient (v1.0.0-25.9f00aa6)",
-  "publishedAt": "2026-12-27T14:09:59Z",
+  "tag": "v1.0.0-25.92794c2",
+  "name": "DualSenseClient (v1.0.0-25.92794c2)",
+  "publishedAt": "2026-12-27T15:51:59Z",
   "prerelease": true,
-  "body": "### Features\n\n- **telemetry: Show DualSense usage statistics** ([9f00aa6](https://github.com/DualSenseClient/DualSenseClient/commit/9f00aa67bf8ea8bf1f1fd4c8efe8a97bee299aa4))"
+  "body": "### Features\n\n- **telemetry: Show DualSense usage statistics** ([9f00aa6](https://github.com/DualSenseClient/DualSenseClient/commit/9f00aa67bf8ea8bf1f1fd4c8efe8a97bee299aa4))\n\n### Other\n\n- **controllers: Stabilize flaky read-loop dispose test** ([166b6b9](https://github.com/DualSenseClient/DualSenseClient/commit/166b6b95ca9e83dacfda05fc3a1b4b93511d6a81))"
  },
  {
   "tag": "v1.0.0",
