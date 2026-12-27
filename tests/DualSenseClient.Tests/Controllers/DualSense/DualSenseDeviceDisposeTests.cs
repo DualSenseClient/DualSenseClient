@@ -494,6 +494,7 @@ public class DualSenseDeviceDisposeTests
         Assert.That(hid.ReadEntered.Task.Wait(TimeSpan.FromSeconds(2)), Is.True);
         device.Dispose();
 
-        Assert.That(hid.ReadReturned, Is.True);
+        Assert.That(SpinWait.SpinUntil(() => hid.ReadReturned, TimeSpan.FromSeconds(2)), Is.True,
+            "closing the HID handle must release the blocked read");
     }
 }
