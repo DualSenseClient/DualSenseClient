@@ -71,6 +71,12 @@ public sealed class LightingAuthority
     private LightingSnapshot? _specialAction;
     private bool _lightbarPassthroughEnabled;
     private bool _playerLedPassthroughEnabled;
+    private (byte Red, byte Green, byte Blue)? _lastBaseLightbar;
+    private PlayerLedMask? _lastBasePlayerLeds;
+    private byte? _lastBaseMuteLedMode;
+    private bool _restoreLightbarAfterSpecialAction;
+    private bool _restorePlayerLedsAfterSpecialAction;
+    private bool _restoreMuteLedAfterSpecialAction;
 
     /// <summary>
     /// Creates an authority that writes resolved payloads through the given sink.
@@ -216,6 +222,7 @@ public sealed class LightingAuthority
                     _manual = snapshot;
                     break;
                 case LightingOwner.SpecialAction:
+                    TrackSpecialActionChannels(_specialAction, snapshot);
                     _specialAction = snapshot;
                     break;
                 default:
@@ -233,24 +240,48 @@ public sealed class LightingAuthority
     {
         lock (_lock)
         {
-            switch (owner)
-            {
-                case LightingOwner.Profile:
-                    _profile = null;
-                    _profileMutePending = false;
-                    break;
-                case LightingOwner.LightbarEffect:
-                    _lightbarEffect = null;
-                    break;
-                case LightingOwner.Manual:
-                    _manual = null;
-                    break;
-                case LightingOwner.SpecialAction:
-                    _specialAction = null;
-                    break;
-                default:
-                    throw new ArgumentOutOfRangeException(nameof(owner), owner, "The owner is not supported.");
-            }
+            ClearCore(owner, false);
+        }
+    }
+
+    /// <summary>
+    /// Removes one owner's contribution and schedules a fallback reapply for any lighting
+    /// channels it was driving, so a temporary override cannot remain stuck on the
+    /// controller when the lower owners do not carry that channel's flag.
+    /// </summary>
+    /// <param name="owner">The owner whose contribution is removed.</param>
+    internal void ClearAndRestore(LightingOwner owner)
+    {
+        lock (_lock)
+        {
+            ClearCore(owner, true);
+        }
+    }
+
+    private void ClearCore(LightingOwner owner, bool restoreSpecialActionChannels)
+    {
+        switch (owner)
+        {
+            case LightingOwner.Profile:
+                _profile = null;
+                _profileMutePending = false;
+                break;
+            case LightingOwner.LightbarEffect:
+                _lightbarEffect = null;
+                break;
+            case LightingOwner.Manual:
+                _manual = null;
+                break;
+            case LightingOwner.SpecialAction:
+                if (restoreSpecialActionChannels && _specialAction is { } previousSpecialAction)
+                {
+                    TrackSpecialActionChannels(previousSpecialAction, default);
+                }
+
+                _specialAction = null;
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(owner), owner, "The owner is not supported.");
         }
     }
 
@@ -316,12 +347,140 @@ public sealed class LightingAuthority
             resolved = ApplyOverride(resolved, manual);
         }
 
+        RecordBaseChannels(resolved);
+        resolved = ApplyPendingSpecialActionRestores(resolved);
+
         if (_specialAction is { } specialAction)
         {
             resolved = ApplyOverride(resolved, specialAction);
         }
 
         return resolved;
+    }
+
+    /// <summary>
+    /// Tracks channels that a special action stops overriding, so the next resolution can
+    /// explicitly reassert the lower owner's value even when the game payload carries no
+    /// flag for that channel (the controller otherwise keeps the action's light).
+    /// </summary>
+    private void TrackSpecialActionChannels(LightingSnapshot? previous, LightingSnapshot next)
+    {
+        if (previous is { } old)
+        {
+            if (old.LightbarColor is not null && next.LightbarColor is null)
+            {
+                _restoreLightbarAfterSpecialAction = true;
+            }
+
+            if (old.PlayerLeds is not null && next.PlayerLeds is null)
+            {
+                _restorePlayerLedsAfterSpecialAction = true;
+            }
+
+            if (old.MuteLedMode is not null && next.MuteLedMode is null)
+            {
+                _restoreMuteLedAfterSpecialAction = true;
+            }
+        }
+
+        if (next.LightbarColor is not null)
+        {
+            _restoreLightbarAfterSpecialAction = false;
+        }
+
+        if (next.PlayerLeds is not null)
+        {
+            _restorePlayerLedsAfterSpecialAction = false;
+        }
+
+        if (next.MuteLedMode is not null)
+        {
+            _restoreMuteLedAfterSpecialAction = false;
+        }
+    }
+
+    /// <summary>
+    /// Records the channel values actually supplied by non-special-action owners, used as
+    /// the fallback when a special action ends over a payload without that channel's flag.
+    /// </summary>
+    private void RecordBaseChannels(SetStateData state)
+    {
+        if ((state.ValidFlag1 & ValidFlags.AllowLedColor) != 0)
+        {
+            _lastBaseLightbar = (state.LedRed, state.LedGreen, state.LedBlue);
+        }
+
+        if ((state.ValidFlag1 & ValidFlags.AllowPlayerIndicators) != 0)
+        {
+            _lastBasePlayerLeds = state.PlayerLeds;
+        }
+
+        if ((state.ValidFlag1 & ValidFlags.AllowMuteLight) != 0)
+        {
+            _lastBaseMuteLedMode = state.MuteLedMode;
+        }
+    }
+
+    /// <summary>
+    /// Reasserts the channel values a cleared special action had overridden when the lower
+    /// owners do not specify those channels, falling back to the applied profile's values.
+    /// </summary>
+    private SetStateData ApplyPendingSpecialActionRestores(SetStateData state)
+    {
+        if (_restoreLightbarAfterSpecialAction)
+        {
+            if ((state.ValidFlag1 & ValidFlags.AllowLedColor) == 0)
+            {
+                (byte Red, byte Green, byte Blue) color = _lastBaseLightbar
+                                                          ?? _profile?.LightbarColor
+                                                          ?? ((byte)0, (byte)0, (byte)0);
+                state = state with
+                {
+                    ValidFlag1 = state.ValidFlag1 | ValidFlags.AllowLedColor,
+                    ValidFlag2 = state.ValidFlag2 | ValidFlags.AllowColorFadeAnim | ValidFlags.AllowBrightnessChange,
+                    LightFadeAnimation = 0x02,
+                    LightBrightness = 0,
+                    LedRed = color.Red,
+                    LedGreen = color.Green,
+                    LedBlue = color.Blue
+                };
+            }
+
+            _restoreLightbarAfterSpecialAction = false;
+        }
+
+        if (_restorePlayerLedsAfterSpecialAction)
+        {
+            if ((state.ValidFlag1 & ValidFlags.AllowPlayerIndicators) == 0)
+            {
+                PlayerLedMask leds = _lastBasePlayerLeds
+                                     ?? _profile?.PlayerLeds
+                                     ?? PlayerLedMask.None;
+                state = state with
+                {
+                    ValidFlag1 = state.ValidFlag1 | ValidFlags.AllowPlayerIndicators,
+                    PlayerLeds = leds
+                };
+            }
+
+            _restorePlayerLedsAfterSpecialAction = false;
+        }
+
+        if (_restoreMuteLedAfterSpecialAction)
+        {
+            if ((state.ValidFlag1 & ValidFlags.AllowMuteLight) == 0)
+            {
+                state = state with
+                {
+                    ValidFlag1 = state.ValidFlag1 | ValidFlags.AllowMuteLight,
+                    MuteLedMode = _lastBaseMuteLedMode ?? _profile?.MuteLedMode ?? 0
+                };
+            }
+
+            _restoreMuteLedAfterSpecialAction = false;
+        }
+
+        return state;
     }
 
     private static SetStateData ApplyOverride(SetStateData state, LightingSnapshot snapshot)

@@ -767,6 +767,163 @@ public class DualSenseDeviceOutputsTests
     }
 
     [Test]
+    public void SendOutputState_ActiveLightAction_OverridesGameColor_WhenPassthroughEnabledAndProfileOverrideDisabled()
+    {
+        RecordingHidDevice hid = new RecordingHidDevice();
+        using DualSenseDevice device = new DualSenseDevice(hid, new StubHidDeviceInfo());
+        using SpecialActionEngine engine = new SpecialActionEngine();
+        engine.Attach(device);
+        engine.UpdateActions([CreateSustainedLightbarAction(0xAA, 0xBB, 0xCC)]);
+        DualSenseDeviceOutputs outputs = new DualSenseDeviceOutputs(device);
+        device.LightbarPassthroughEnabled = true;
+        device.PlayerLedPassthroughEnabled = true;
+        device.ApplyProfile(new Profile
+        {
+            Name = "Game",
+            OverrideVirtualLights = false,
+            Lightbar = new LightbarSettings
+            {
+                Red = 10,
+                Green = 20,
+                Blue = 30
+            }
+        });
+        hid.Clear();
+
+        HoldCombo(device);
+
+        Assert.That(hid.Writes, Has.Count.EqualTo(1));
+        Assert.Multiple(() =>
+        {
+            Assert.That(hid.Writes[0][45], Is.EqualTo(0xAA));
+            Assert.That(hid.Writes[0][46], Is.EqualTo(0xBB));
+            Assert.That(hid.Writes[0][47], Is.EqualTo(0xCC));
+        });
+
+        hid.Clear();
+        outputs.SendOutputState(GameOutput(0x01, 0x02, 0x03));
+        Assert.That(hid.Writes, Has.Count.EqualTo(1));
+        Assert.Multiple(() =>
+        {
+            Assert.That(hid.Writes[0][45], Is.EqualTo(0xAA));
+            Assert.That(hid.Writes[0][46], Is.EqualTo(0xBB));
+            Assert.That(hid.Writes[0][47], Is.EqualTo(0xCC));
+        });
+
+        engine.ProfileProvider = _ => new Profile
+        {
+            Name = "Game",
+            OverrideVirtualLights = false,
+            Lightbar = new LightbarSettings
+            {
+                Red = 10,
+                Green = 20,
+                Blue = 30
+            }
+        };
+        hid.Clear();
+        ReleaseCombo(device);
+        Assert.That(hid.Writes, Has.Count.EqualTo(1));
+        Assert.Multiple(() =>
+        {
+            Assert.That(hid.Writes[0][45], Is.EqualTo(0x01));
+            Assert.That(hid.Writes[0][46], Is.EqualTo(0x02));
+            Assert.That(hid.Writes[0][47], Is.EqualTo(0x03));
+        });
+    }
+
+    [Test]
+    public void SendOutputState_SustainedLightbarAction_RestoresProfileColor_WhenPassthroughEnabledAndProfileOverrideDisabled()
+    {
+        RecordingHidDevice hid = new RecordingHidDevice();
+        using DualSenseDevice device = new DualSenseDevice(hid, new StubHidDeviceInfo());
+        Profile profile = new Profile
+        {
+            Name = "Base",
+            OverrideVirtualLights = false,
+            Lightbar = new LightbarSettings
+            {
+                Red = 10,
+                Green = 20,
+                Blue = 30
+            }
+        };
+        device.ApplyProfile(profile);
+        device.LightbarPassthroughEnabled = true;
+        device.PlayerLedPassthroughEnabled = true;
+        using SpecialActionEngine engine = new SpecialActionEngine();
+        engine.ProfileProvider = _ => profile;
+        engine.Attach(device);
+        engine.UpdateActions([CreateSustainedLightbarAction(0xAA, 0xBB, 0xCC)]);
+
+        hid.Clear();
+        HoldCombo(device);
+        Assert.That(hid.Writes, Has.Count.EqualTo(1));
+        Assert.That(hid.Writes[0][45], Is.EqualTo(0xAA));
+
+        hid.Clear();
+        ReleaseCombo(device);
+        Assert.That(hid.Writes, Has.Count.EqualTo(1));
+        byte[] write = hid.Writes[0];
+        Assert.Multiple(() =>
+        {
+            Assert.That(write[2] & (byte)ValidFlags.AllowLedColor, Is.Not.Zero);
+            Assert.That(write[45], Is.EqualTo(10));
+            Assert.That(write[46], Is.EqualTo(20));
+            Assert.That(write[47], Is.EqualTo(30));
+        });
+    }
+
+    [Test]
+    public void SendOutputState_SustainedPlayerLedsAction_RestoresProfileMask_WhenPassthroughEnabledAndProfileOverrideDisabled()
+    {
+        RecordingHidDevice hid = new RecordingHidDevice();
+        using DualSenseDevice device = new DualSenseDevice(hid, new StubHidDeviceInfo());
+        Profile profile = new Profile
+        {
+            Name = "Base",
+            OverrideVirtualLights = false,
+            Lightbar = new LightbarSettings
+            {
+                Red = 10,
+                Green = 20,
+                Blue = 30
+            },
+            PlayerLeds = new PlayerLedSettings
+            {
+                Mask = 0x0A
+            }
+        };
+        device.ApplyProfile(profile);
+        device.LightbarPassthroughEnabled = true;
+        device.PlayerLedPassthroughEnabled = true;
+        using SpecialActionEngine engine = new SpecialActionEngine();
+        engine.ProfileProvider = _ => profile;
+        engine.Attach(device);
+        engine.UpdateActions([CreateSustainedPlayerLedsAction(0x05)]);
+        DualSenseDeviceOutputs outputs = new DualSenseDeviceOutputs(device);
+        outputs.SendOutputState(GameOutput(0x01, 0x02, 0x03));
+
+        hid.Clear();
+        HoldCombo(device);
+        Assert.That(hid.Writes, Has.Count.EqualTo(1));
+        Assert.That(hid.Writes[0][44], Is.EqualTo(0x05));
+
+        hid.Clear();
+        ReleaseCombo(device);
+        Assert.That(hid.Writes, Has.Count.EqualTo(1));
+        byte[] write = hid.Writes[0];
+        Assert.Multiple(() =>
+        {
+            Assert.That(write[2] & (byte)ValidFlags.AllowPlayerIndicators, Is.Not.Zero);
+            Assert.That(write[44], Is.EqualTo(0x0A));
+            Assert.That(write[45], Is.EqualTo(0x01));
+            Assert.That(write[46], Is.EqualTo(0x02));
+            Assert.That(write[47], Is.EqualTo(0x03));
+        });
+    }
+
+    [Test]
     public void SendOutputState_NoActiveLightAction_PassesGameColorThrough()
     {
         RecordingHidDevice hid = new RecordingHidDevice();

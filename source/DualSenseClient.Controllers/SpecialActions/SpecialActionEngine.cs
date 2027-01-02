@@ -1308,8 +1308,10 @@ public sealed class SpecialActionEngine : IDisposable
             if (bestColor < 0 && bestLeds < 0)
             {
                 // Clearing does not send: the caller either restores the profile or lets
-                // the next game/effect frame reveal the lower-precedence owner.
-                _device.Lighting.Clear(LightingOwner.SpecialAction);
+                // the next game/effect frame reveal the lower-precedence owner. Mark the
+                // dropped channels for an explicit fallback so a lower frame without
+                // that channel's flag cannot leave the action's lighting stuck.
+                _device.Lighting.ClearAndRestore(LightingOwner.SpecialAction);
             }
             else
             {
