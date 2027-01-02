@@ -1,5 +1,12 @@
 [
  {
+  "tag": "v1.0.0-26.73b1ed1",
+  "name": "DualSenseClient (v1.0.0-26.73b1ed1)",
+  "publishedAt": "2027-01-02T09:22:39Z",
+  "prerelease": true,
+  "body": "### Bug Fixes\n\n- **special-actions: Restore lights after while-held action without profile override** ([73b1ed1](https://github.com/DualSenseClient/DualSenseClient/commit/73b1ed1785eb8d61d1625dd32277d2d6eee9697c))"
+ },
+ {
   "tag": "v1.0.0-25.92794c2",
   "name": "DualSenseClient (v1.0.0-25.92794c2)",
   "publishedAt": "2026-12-27T15:51:59Z",
